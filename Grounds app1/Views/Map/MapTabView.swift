@@ -62,7 +62,6 @@ struct MapTabView: View {
                                 .onTapGesture {
                                     withAnimation(.spring(response: 0.35)) {
                                         vm.selectShop(shop)
-                                        nearbySheetState = .hidden
                                         showDetail = true
                                     }
                                 }
@@ -265,33 +264,30 @@ struct MapTabView: View {
             // ── Nearby shops — a custom draggable panel (not a system sheet, which
             // would dock flush to the screen edge and cover our custom tab bar).
             // Drag the handle to peek/expand/hide; tap a shop to open its detail.
-            if !showDetail {
-                VStack {
-                    Spacer()
-                    NearbyPanel(
-                        shops: vm.filteredShops,
-                        state: $nearbySheetState,
-                        userLocation: loc.location,
-                        maxHeight: panelMaxHeight,
-                        isDragging: $isPanelDragging
-                    ) { shop in
-                        vm.selectShop(shop)
-                        nearbySheetState = .hidden
-                        showDetail = true
-                    }
-                    // Fixed clip window matching the panel's own fixed maxHeight — the
-                    // panel offsets itself within this; the window itself never resizes.
-                    .frame(height: panelMaxHeight, alignment: .top)
-                    .clipped()
-                    .padding(.bottom, tabBarClearance)
+            // Stays mounted (just hidden) while a shop's detail is open, so closing the
+            // detail returns you to the same panel height, scroll position and filters
+            // instead of a freshly rebuilt panel reset to peek.
+            VStack {
+                Spacer()
+                NearbyPanel(
+                    shops: vm.filteredShops,
+                    state: $nearbySheetState,
+                    userLocation: loc.location,
+                    maxHeight: panelMaxHeight,
+                    isDragging: $isPanelDragging
+                ) { shop in
+                    vm.selectShop(shop)
+                    showDetail = true
                 }
-                .transition(.move(edge: .bottom))
+                // Fixed clip window matching the panel's own fixed maxHeight — the
+                // panel offsets itself within this; the window itself never resizes.
+                .frame(height: panelMaxHeight, alignment: .top)
+                .clipped()
+                .padding(.bottom, tabBarClearance)
             }
-        }
-        .onChange(of: showDetail) { isShowing in
-            if !isShowing {
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { nearbySheetState = .peek }
-            }
+            .opacity(showDetail ? 0 : 1)
+            .allowsHitTesting(!showDetail)
+            .animation(.easeInOut(duration: 0.2), value: showDetail)
         }
         .sheet(isPresented: $showDetail) {
             if let shop = vm.selectedShop {
