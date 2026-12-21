@@ -143,7 +143,7 @@ struct CreateBattleBanner: View {
                             .foregroundStyle(G.parchment)
                     }
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Challenge a Friend")
+                        Text("Challenge a friend")
                             .font(G.serif(17, weight: .bold))
                             .foregroundStyle(G.darkRoast)
                         Text("Pick a friend, pick a category, and compete to see who's the bigger coffee nerd.")
@@ -325,10 +325,10 @@ struct ActiveBattleCard: View {
                         Label("You're leading by \(myScore - theirScore)", systemImage: "arrow.up")
                             .font(G.sans(11, weight: .medium)).foregroundStyle(G.sage)
                     } else if !iAmWinning {
-                        Label("Down by \(theirScore - myScore) — catch up", systemImage: "arrow.down")
+                        Label("Down by \(theirScore - myScore). Time to catch up.", systemImage: "arrow.down")
                             .font(G.sans(11, weight: .medium)).foregroundStyle(G.stampRed)
                     } else {
-                        Text("It's a tie — make your move").font(G.sans(11)).foregroundStyle(G.lightRoast)
+                        Text("It's a tie. Your move.").font(G.sans(11)).foregroundStyle(G.lightRoast)
                     }
                     Spacer()
                 }
@@ -449,7 +449,7 @@ struct CreateBattleView: View {
 
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 24) {
-                        Text("Create a Battle")
+                        Text("New battle")
                             .font(G.serif(22, weight: .bold)).foregroundStyle(G.darkRoast)
                             .padding(.top, 16)
 
@@ -505,7 +505,7 @@ struct CreateBattleView: View {
                         } else {
                             Button(action: send) {
                                 ZStack {
-                                    Text("Send Challenge").opacity(sending ? 0 : 1)
+                                    Text("Send challenge").opacity(sending ? 0 : 1)
                                     if sending { ProgressView().tint(G.parchment) }
                                 }
                                 .font(G.sans(16, weight: .semibold))

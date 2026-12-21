@@ -288,7 +288,7 @@ struct AddFriendView: View {
         ZStack {
             G.parchment.ignoresSafeArea()
             VStack(spacing: 16) {
-                Text("Find Friends").font(G.serif(22, weight: .bold)).foregroundStyle(G.darkRoast).padding(.top, 20)
+                Text("Find friends").font(G.serif(22, weight: .bold)).foregroundStyle(G.darkRoast).padding(.top, 20)
 
                 InviteFriendsCard()
                     .padding(.horizontal, 20)
@@ -315,7 +315,7 @@ struct AddFriendView: View {
                 }
 
                 if search.count >= 2 && social.searchResults.isEmpty {
-                    Text("No users found").font(G.sans(13)).foregroundStyle(G.lightRoast)
+                    Text("No one with that username yet.").font(G.sans(13)).foregroundStyle(G.lightRoast)
                 }
 
                 ScrollView {

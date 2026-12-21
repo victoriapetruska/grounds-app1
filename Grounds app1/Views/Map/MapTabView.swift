@@ -6,6 +6,9 @@ struct MapTabView: View {
     @StateObject private var vm   = MapViewModel()
     @StateObject private var loc  = LocationService()
     @State private var showDetail       = false
+    /// True while the map glides to a shop we just opened, so that move doesn't
+    /// count as the person panning (which would offer "Search This Area").
+    @State private var isAutoPanning    = false
     @State private var showFilters      = false
     @State private var showSubscription = false
     @State private var showSearchHere   = false
@@ -36,6 +39,23 @@ struct MapTabView: View {
         max(300, screenHeight - 210 - tabBarClearance)
     }
 
+    /// Pin (or list row) → page: the pin pops to its selected size, the map glides to
+    /// center the shop, and the page rises a beat later. Closing leaves the map
+    /// framed on the shop you were just reading about.
+    private func openShop(_ shop: CoffeeShop) {
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.55)) {
+            vm.selectShop(shop)
+        }
+        isAutoPanning = true
+        withAnimation(.easeInOut(duration: 0.35)) {
+            cameraPosition = .region(MKCoordinateRegion(center: shop.coordinate, span: vm.mapRegion.span))
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(170))
+            withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) { showDetail = true }
+        }
+    }
+
     @ViewBuilder
     private func mapContent(availableHeight: CGFloat) -> some View {
         let panelMaxHeight = expandedHeight(for: availableHeight)
@@ -55,12 +75,7 @@ struct MapTabView: View {
                     // Anchored at the bottom so the pin's tip sits on the shop.
                     Annotation(shop.name, coordinate: shop.coordinate, anchor: .bottom) {
                         ShopPin(shop: shop, isSelected: vm.selectedShop?.id == shop.id)
-                            .onTapGesture {
-                                withAnimation(.spring(response: 0.35)) {
-                                    vm.selectShop(shop)
-                                    showDetail = true
-                                }
-                            }
+                            .onTapGesture { openShop(shop) }
                     }
                     .annotationTitles(.hidden)
                 }
@@ -92,7 +107,9 @@ struct MapTabView: View {
             // User panning updates vm.mapRegion (used for "search this area" + distance calc)
             .onMapCameraChange(frequency: .onEnd) { context in
                 vm.mapRegion = context.region
-                if vm.hasCenteredOnUser {
+                if isAutoPanning {
+                    isAutoPanning = false
+                } else if vm.hasCenteredOnUser {
                     withAnimation { showSearchHere = true }
                 }
             }
@@ -189,7 +206,7 @@ struct MapTabView: View {
                         HStack(spacing: 6) {
                             Image(systemName: "arrow.clockwise")
                                 .font(.system(size: 13, weight: .semibold))
-                            Text("Search This Area")
+                            Text("Search this area")
                                 .font(G.sans(13, weight: .semibold))
                         }
                         .foregroundStyle(G.darkRoast)
@@ -212,7 +229,7 @@ struct MapTabView: View {
                         Text(vm.shops.isEmpty ? "Couldn't load coffee shops" : "Couldn't load shops here")
                             .font(G.sans(12, weight: .medium))
                             .foregroundStyle(G.darkRoast)
-                        Button("Retry") { vm.retryFetch() }
+                        Button("Try again") { vm.retryFetch() }
                             .font(G.sans(12, weight: .bold))
                             .foregroundStyle(G.stampRed)
                     }
@@ -292,8 +309,7 @@ struct MapTabView: View {
                     maxHeight: panelMaxHeight,
                     isLoading: vm.isSearching
                 ) { shop in
-                    vm.selectShop(shop)
-                    withAnimation(.easeInOut(duration: 0.28)) { showDetail = true }
+                    openShop(shop)
                 }
                 // Fixed clip window matching the panel's own fixed maxHeight — the
                 // panel offsets itself within this; the window itself never resizes.
@@ -310,10 +326,12 @@ struct MapTabView: View {
             // Sits above the tab bar, can't be dragged, closes only with its X.
             if showDetail, let shop = vm.selectedShop {
                 ShopDetailView(initialShop: shop, vm: vm, userLocation: loc.location) {
-                    withAnimation(.easeInOut(duration: 0.28)) { showDetail = false }
+                    withAnimation(.spring(response: 0.36, dampingFraction: 0.92)) { showDetail = false }
                 }
                 .padding(.bottom, tabBarClearance)
-                .transition(.move(edge: .trailing))
+                // Rises from the bottom and sinks back down, so pulling the page down
+                // to close continues in the same direction instead of jumping sideways.
+                .transition(.move(edge: .bottom))
                 .zIndex(10)
             }
         }

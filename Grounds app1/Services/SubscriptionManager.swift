@@ -42,7 +42,7 @@ class SubscriptionManager: ObservableObject {
             // approved, or the app's Paid Apps agreement isn't active). Surface it,
             // since silently disabling the buy button with no explanation looks broken.
             if products.isEmpty {
-                errorMessage = "Subscriptions aren't available right now — check back shortly."
+                errorMessage = "Subscriptions aren't available right now. Check back soon."
             } else {
                 errorMessage = nil
             }
