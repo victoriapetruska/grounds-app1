@@ -14,6 +14,14 @@ class LocationService: NSObject, ObservableObject, CLLocationManagerDelegate {
         super.init()
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
+        // Without a distanceFilter, CoreLocation publishes on every fix — often several
+        // times a second, even for sub-meter jitter while standing still. Since
+        // `location` is @Published and this service is a @StateObject owned by
+        // MapTabView, every one of those publishes forced the whole map view (all
+        // annotations included) to re-diff on the main thread, which is what was
+        // causing periodic stalls during the nearby-panel drag despite the drag
+        // gesture itself being cheap. 10m matches the desiredAccuracy we already ask for.
+        manager.distanceFilter = 10
     }
 
     func requestPermission() {

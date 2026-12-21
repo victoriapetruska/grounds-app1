@@ -1,8 +1,23 @@
 import SwiftUI
 
+/// The tab bar's real rendered height (including its own safe-area-consuming bottom
+/// padding), measured live rather than guessed — a hardcoded constant here previously
+/// didn't match the actual height, leaving a gap where the map showed through between
+/// the nearby panel's bottom edge and the tab bar's top edge.
+private struct TabBarHeightKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 100
+}
+extension EnvironmentValues {
+    var tabBarHeight: CGFloat {
+        get { self[TabBarHeightKey.self] }
+        set { self[TabBarHeightKey.self] = newValue }
+    }
+}
+
 struct ContentView: View {
     @EnvironmentObject var auth: AuthService
     @State private var selectedTab = 0
+    @State private var tabBarHeight: CGFloat = TabBarHeightKey.defaultValue
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -17,9 +32,16 @@ struct ContentView: View {
                 default: ProfileTabView()
                 }
             }
+            .environment(\.tabBarHeight, tabBarHeight)
 
             // ── Custom tab bar ───────────────────────────────────────────────
             GroundsTabBar(selectedTab: $selectedTab)
+                .background(
+                    GeometryReader { geo in
+                        Color.clear.onAppear { tabBarHeight = geo.size.height }
+                            .onChange(of: geo.size.height) { tabBarHeight = $0 }
+                    }
+                )
         }
         .ignoresSafeArea(edges: .bottom)
     }
@@ -68,14 +90,6 @@ struct GroundsTabBar: View {
             }
         }
         .padding(.bottom, 28)
-        .background(
-            G.parchment
-                .overlay(
-                    Rectangle()
-                        .frame(height: 1)
-                        .foregroundStyle(G.kraftLine),
-                    alignment: .top
-                )
-        )
+        .background(G.parchment)
     }
 }

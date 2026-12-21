@@ -10,10 +10,19 @@ struct MapTabView: View {
     @State private var showSubscription = false
     @State private var showSearchHere   = false
     @State private var nearbySheetState: NearbySheetState = .peek
+    // Set true only while the nearby panel is actively being dragged — used to
+    // temporarily drop the map's pin annotations, since MapKit does continuous
+    // label-collision layout against them and profiling showed that work landing
+    // on CPU at the same time as the drag, still causing hitches even after
+    // fixing every SwiftUI-side cost (shadow compositing, list diffing, pin blur).
+    @State private var isPanelDragging = false
 
     /// Space our custom (non-system) tab bar occupies — the panel stays above it always,
     /// unlike a real .sheet() which docks flush to the screen edge and would cover it.
-    private let tabBarClearance: CGFloat = 100
+    /// Measured live from the actual tab bar (see ContentView) rather than guessed, so
+    /// the panel's bottom edge always touches the tab bar's top edge exactly, with no
+    /// gap of map showing between them.
+    @Environment(\.tabBarHeight) private var tabBarClearance
     @State private var cameraPosition: MapCameraPosition = .region(
         MKCoordinateRegion(
             center: CLLocationCoordinate2D(latitude: 39.5, longitude: -98.35),
@@ -45,18 +54,21 @@ struct MapTabView: View {
             // pins be the only thing on the map.
             Map(position: $cameraPosition) {
                 UserAnnotation()
-                ForEach(vm.filteredShops) { shop in
-                    Annotation(shop.name, coordinate: shop.coordinate) {
-                        ShopPin(shop: shop, isSelected: vm.selectedShop?.id == shop.id)
-                            .onTapGesture {
-                                withAnimation(.spring(response: 0.35)) {
-                                    vm.selectShop(shop)
-                                    nearbySheetState = .hidden
-                                    showDetail = true
+                // Dropped while actively dragging the panel — see isPanelDragging.
+                if !isPanelDragging {
+                    ForEach(vm.filteredShops) { shop in
+                        Annotation(shop.name, coordinate: shop.coordinate) {
+                            ShopPin(shop: shop, isSelected: vm.selectedShop?.id == shop.id)
+                                .onTapGesture {
+                                    withAnimation(.spring(response: 0.35)) {
+                                        vm.selectShop(shop)
+                                        nearbySheetState = .hidden
+                                        showDetail = true
+                                    }
                                 }
-                            }
+                        }
+                        .annotationTitles(.hidden)
                     }
-                    .annotationTitles(.hidden)
                 }
             }
             .mapStyle(.standard(pointsOfInterest: .excludingAll, showsTraffic: false))
@@ -260,7 +272,8 @@ struct MapTabView: View {
                         shops: vm.filteredShops,
                         state: $nearbySheetState,
                         userLocation: loc.location,
-                        maxHeight: panelMaxHeight
+                        maxHeight: panelMaxHeight,
+                        isDragging: $isPanelDragging
                     ) { shop in
                         vm.selectShop(shop)
                         nearbySheetState = .hidden
@@ -326,10 +339,15 @@ struct ShopPin: View {
 
     var body: some View {
         ZStack {
+            // blur() is one of the most GPU-expensive SwiftUI effects, and with
+            // 20-25 pins on screen at once (each hosted as its own layer by MapKit)
+            // that's 20-25 continuously-live blur passes competing for the same frame
+            // budget as any other on-screen animation — including the nearby panel's
+            // drag. A flat, unblurred shadow circle is dramatically cheaper and reads
+            // almost identically at this size.
             Circle()
-                .fill(.black.opacity(0.16))
+                .fill(.black.opacity(0.14))
                 .frame(width: diameter, height: diameter)
-                .blur(radius: 3)
                 .offset(y: 2)
 
             Circle()
@@ -429,6 +447,7 @@ struct NearbyPanel: View {
     @Binding var state: NearbySheetState
     let userLocation: CLLocation?
     let maxHeight: CGFloat
+    @Binding var isDragging: Bool
     let onSelect: (CoffeeShop) -> Void
 
     // Plain @State (not @GestureState) — we need to reset this in the exact same
@@ -485,6 +504,7 @@ struct NearbyPanel: View {
     private var handleGesture: some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
+                if !isDragging { isDragging = true }
                 dragTranslation = value.translation.height
             }
             .onEnded { value in
@@ -500,6 +520,7 @@ struct NearbyPanel: View {
                     // instead of an instant snap followed by a separate spring.
                     dragTranslation = 0
                 }
+                isDragging = false
             }
     }
 
@@ -525,13 +546,85 @@ struct NearbyPanel: View {
             .contentShape(Rectangle())
             .gesture(handleGesture)
 
+            // Filters + list live in their own Equatable subview (below) so that
+            // dragging — which only ever mutates `dragTranslation` on this struct —
+            // doesn't force SwiftUI to reconstruct and re-diff all ~20+ rows (with
+            // their own Menus, text formatting, and thumbnails) on every single touch
+            // sample. That per-frame reconstruction was the remaining source of lag on
+            // slow drags even after the shadow was fixed. .equatable() lets SwiftUI
+            // check "did the actual content change?" first and skip calling body when
+            // it didn't, instead of unconditionally re-evaluating it every frame.
+            NearbyPanelContent(
+                displayedShops: displayedShops,
+                sortOption: sortOption,
+                range: range,
+                onSortChange: { sortOption = $0 },
+                onRangeChange: { range = $0 },
+                onSelect: onSelect
+            )
+            .equatable()
+        }
+        // Always laid out at full height — never reflows mid-drag. Visibility is
+        // controlled purely by the .offset() below; the caller clips the fixed
+        // maxHeight window this sits inside.
+        .frame(height: maxHeight, alignment: .top)
+        .frame(maxWidth: .infinity)
+        .background(G.parchment)
+        .clipShape(.rect(topLeadingRadius: 22, topTrailingRadius: 22))
+        .overlay(
+            // Only the top/side edges are stroked — matching the clip shape's own
+            // asymmetric rounding — so no border line draws along the bottom edge
+            // where this meets the tab bar. A full RoundedRectangle stroke there
+            // was drawing a visible seam even though the fills already matched.
+            UnevenRoundedRectangle(topLeadingRadius: 22, bottomLeadingRadius: 0,
+                                    bottomTrailingRadius: 0, topTrailingRadius: 22)
+                .stroke(G.kraftLine, lineWidth: 1)
+                .opacity(state == .hidden ? 0 : 1)
+        )
+        // Flatten into one layer before shadowing — without this, .shadow() draws a
+        // separate blur pass behind every individual child (every row, every icon,
+        // every piece of text) instead of one pass behind the whole panel. With 20+
+        // rows in the list that's dozens of redundant blur passes recomposited on
+        // every single drag frame, which is what was actually causing the stutter on
+        // slow drags (more onChanged events = more accumulated per-frame cost).
+        .compositingGroup()
+        .shadow(color: .black.opacity(state == .hidden ? 0 : 0.12), radius: 12, y: -6)
+        .offset(y: panelOffsetY)
+        .onAppear { recomputeDisplayedShops() }
+        .onChange(of: shops) { _ in recomputeDisplayedShops() }
+        .onChange(of: sortOption) { _ in recomputeDisplayedShops() }
+        .onChange(of: range) { _ in recomputeDisplayedShops() }
+    }
+}
+
+/// Filters + shop list, split out of NearbyPanel and made Equatable purely for drag
+/// performance — see the call site above for why.
+private struct NearbyPanelContent: View, Equatable {
+    let displayedShops: [(shop: CoffeeShop, miles: Double?)]
+    let sortOption: NearbySortOption
+    let range: NearbyRange
+    let onSortChange: (NearbySortOption) -> Void
+    let onRangeChange: (NearbyRange) -> Void
+    let onSelect: (CoffeeShop) -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.sortOption == rhs.sortOption &&
+        lhs.range == rhs.range &&
+        lhs.displayedShops.count == rhs.displayedShops.count &&
+        zip(lhs.displayedShops, rhs.displayedShops).allSatisfy {
+            $0.shop.id == $1.shop.id && $0.miles == $1.miles
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
             // Sort + range filters — outside the drag handle's hit area so the menus
             // always open reliably instead of competing with the pan gesture.
             HStack(spacing: 8) {
                 Menu {
                     ForEach(NearbySortOption.allCases, id: \.self) { option in
                         Button {
-                            sortOption = option
+                            onSortChange(option)
                         } label: {
                             Label(option.rawValue, systemImage: option.icon)
                         }
@@ -542,7 +635,7 @@ struct NearbyPanel: View {
 
                 Menu {
                     ForEach(NearbyRange.allCases, id: \.self) { r in
-                        Button { range = r } label: { Text(r.label) }
+                        Button { onRangeChange(r) } label: { Text(r.label) }
                     }
                 } label: {
                     FilterPill(icon: "map", label: range.label)
@@ -565,24 +658,6 @@ struct NearbyPanel: View {
             }
             .frame(maxHeight: .infinity)
         }
-        // Always laid out at full height — never reflows mid-drag. Visibility is
-        // controlled purely by the .offset() below; the caller clips the fixed
-        // maxHeight window this sits inside.
-        .frame(height: maxHeight, alignment: .top)
-        .frame(maxWidth: .infinity)
-        .background(G.parchment)
-        .clipShape(.rect(topLeadingRadius: 22, topTrailingRadius: 22))
-        .overlay(
-            RoundedRectangle(cornerRadius: 22)
-                .stroke(G.kraftLine, lineWidth: 1)
-                .opacity(state == .hidden ? 0 : 1)
-        )
-        .shadow(color: .black.opacity(state == .hidden ? 0 : 0.18), radius: 16, y: -4)
-        .offset(y: panelOffsetY)
-        .onAppear { recomputeDisplayedShops() }
-        .onChange(of: shops) { _ in recomputeDisplayedShops() }
-        .onChange(of: sortOption) { _ in recomputeDisplayedShops() }
-        .onChange(of: range) { _ in recomputeDisplayedShops() }
     }
 }
 
