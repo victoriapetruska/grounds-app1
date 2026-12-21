@@ -189,8 +189,7 @@ struct ShopDetailView: View {
                             StatPill(value: shop.todayHours, label: "Today", icon: "clock.fill")
                         }
                         .background(G.kraft)
-                        .clipShape(RoundedRectangle(cornerRadius: 14))
-                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(G.kraftLine, lineWidth: 1))
+                        .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
 
                         // Address
                         HStack(spacing: 10) {
@@ -299,7 +298,7 @@ struct ShopDetailView: View {
                         .padding(14)
                         .frame(maxWidth: .infinity)
                         .background(G.stampRed)
-                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                        .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
                         .padding(.horizontal, 20)
                         // Inline above the tab bar there's no home indicator to clear.
                         .padding(.bottom, isEmbedded ? 14 : 34)
@@ -524,7 +523,7 @@ struct PhotosTab: View {
                                     img.resizable()
                                        .scaledToFill()
                                        .frame(height: 100)
-                                       .clipShape(RoundedRectangle(cornerRadius: 10))
+                                       .clipShape(RoundedRectangle(cornerRadius: G.Radius.small))
                                 case .failure:
                                     photoPlaceholder
                                 default:
@@ -538,7 +537,7 @@ struct PhotosTab: View {
 
                         // Pro lock overlay for photos 4+
                         if i >= 3 && !isPremium {
-                            RoundedRectangle(cornerRadius: 10)
+                            RoundedRectangle(cornerRadius: G.Radius.small)
                                 .fill(.black.opacity(0.6))
                             Image(systemName: "lock.fill")
                                 .font(.system(size: 20))
@@ -574,7 +573,7 @@ struct PhotosTab: View {
     }
 
     private var photoPlaceholder: some View {
-        RoundedRectangle(cornerRadius: 10)
+        RoundedRectangle(cornerRadius: G.Radius.small)
             .fill(G.kraft)
             .overlay(Image(systemName: "photo").foregroundStyle(G.lightRoast))
     }
@@ -703,8 +702,7 @@ struct CheckInConfirmView: View {
                     Image(uiImage: selectedImage)
                         .resizable().scaledToFill()
                         .frame(width: 120, height: 120)
-                        .clipShape(RoundedRectangle(cornerRadius: 14))
-                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(G.kraftLine, lineWidth: 1))
+                        .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
                 } else {
                     PhotosPicker(selection: $selectedItem, matching: .images) {
                         VStack(spacing: 6) {
@@ -714,8 +712,7 @@ struct CheckInConfirmView: View {
                         .foregroundStyle(G.lightRoast)
                         .frame(width: 90, height: 90)
                         .background(G.kraft)
-                        .clipShape(RoundedRectangle(cornerRadius: 14))
-                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(G.kraftLine, lineWidth: 1))
+                        .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
                     }
                 }
 

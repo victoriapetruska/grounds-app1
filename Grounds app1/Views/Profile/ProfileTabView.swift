@@ -125,7 +125,7 @@ struct ProfileTabView: View {
                                             .font(G.sans(14))
                                             .padding(.horizontal, 12).padding(.vertical, 8)
                                             .background(G.kraft)
-                                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                                            .clipShape(RoundedRectangle(cornerRadius: G.Radius.small))
                                         Button {
                                             auth.updateBio(bioText)
                                             editBio = false
@@ -159,7 +159,7 @@ struct ProfileTabView: View {
 
                         // ── Recent activity ──────────────────────────────────────
                         VStack(alignment: .leading, spacing: 10) {
-                            PaperSectionHeader("RECENT ACTIVITY")
+                            PaperSectionHeader("Recent activity")
 
                             if isLoadingActivity && myCheckIns.isEmpty {
                                 ProgressView().tint(G.lightRoast).frame(maxWidth: .infinity).padding(.vertical, 24)
@@ -177,7 +177,7 @@ struct ProfileTabView: View {
 
                         // ── Saved spots ───────────────────────────────────────────
                         VStack(alignment: .leading, spacing: 10) {
-                            PaperSectionHeader("SAVED SPOTS", subtitle: "\(favorites.favorites.count) saved")
+                            PaperSectionHeader("Saved spots", subtitle: "\(favorites.favorites.count) saved")
 
                             if favorites.favorites.isEmpty {
                                 PaperEmptyRow(text: "Tap the heart on a shop's page to save it here.")
@@ -201,7 +201,7 @@ struct ProfileTabView: View {
 
                         // ── Stamp card ────────────────────────────────────────────
                         VStack(alignment: .leading, spacing: 10) {
-                            PaperSectionHeader("STAMP CARD", subtitle: "\(visitedShops.count) shops")
+                            PaperSectionHeader("Stamp card", subtitle: "\(visitedShops.count) shops")
 
                             if visitedShops.isEmpty {
                                 PaperEmptyRow(text: "Your first check-in earns your first stamp.")
@@ -248,8 +248,7 @@ struct ProfileTabView: View {
                                 .background(G.kraft)
                             }
                         }
-                        .clipShape(RoundedRectangle(cornerRadius: 14))
-                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(G.kraftLine, lineWidth: 1))
+                        .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
                         .padding(.horizontal, 20)
 
                         Color.clear.frame(height: 80)
@@ -302,16 +301,18 @@ struct PaperSectionHeader: View {
     var subtitle: String = ""
     init(_ title: String, subtitle: String = "") { self.title = title; self.subtitle = subtitle }
     var body: some View {
-        HStack {
+        HStack(alignment: .firstTextBaseline) {
             Text(title)
-                .font(G.mono(11))
-                .tracking(0.5)
-                .foregroundStyle(G.lightRoast)
-            Spacer()
+                .font(G.serif(20, weight: .semibold))
+                .foregroundStyle(G.darkRoast)
+                .lineLimit(1)
+                .layoutPriority(1)   // the heading wins; the subtitle truncates first
+            Spacer(minLength: G.Space.m)
             if !subtitle.isEmpty {
                 Text(subtitle)
-                    .font(G.mono(11))
+                    .font(G.sans(13))
                     .foregroundStyle(G.lightRoast)
+                    .lineLimit(1)
             }
         }
     }
@@ -326,8 +327,7 @@ struct PaperEmptyRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
             .background(G.kraft)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(G.kraftLine, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
     }
 }
 
@@ -344,10 +344,10 @@ struct ActivityRow: View {
                     }
                 }
                 .frame(width: 44, height: 44)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .clipShape(RoundedRectangle(cornerRadius: G.Radius.small))
             } else {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 10).fill(G.kraft)
+                    RoundedRectangle(cornerRadius: G.Radius.small).fill(G.kraft)
                     Image(systemName: "cup.and.saucer.fill")
                         .font(.system(size: 16))
                         .foregroundStyle(G.lightRoast)
@@ -372,8 +372,7 @@ struct ActivityRow: View {
         }
         .padding(12)
         .background(G.kraft)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(G.kraftLine, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
     }
 }
 
@@ -408,8 +407,7 @@ struct SavedSpotRow: View {
         }
         .padding(12)
         .background(G.kraft)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(G.kraftLine, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
     }
 }
 
@@ -442,16 +440,18 @@ struct PaperProUpsellBanner: View {
                         .font(G.sans(14, weight: .semibold))
                         .foregroundStyle(G.darkRoast)
                     Text("Unlimited check-ins, photo & video reviews")
-                        .font(G.sans(11))
+                        .font(G.sans(13))
                         .foregroundStyle(G.lightRoast)
                 }
+                // Button labels center wrapped text by default.
+                .multilineTextAlignment(.leading)
                 Spacer()
                 Image(systemName: "chevron.right").foregroundStyle(G.lightRoast)
             }
             .padding(14)
             .background(G.kraft)
-            .clipShape(RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(G.stampRed.opacity(0.35), lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
         }
+        .buttonStyle(.plain)
     }
 }

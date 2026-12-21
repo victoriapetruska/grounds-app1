@@ -33,7 +33,7 @@ struct WriteReviewView: View {
 
                         // Star picker
                         VStack(spacing: 8) {
-                            Text("OVERALL RATING").font(G.mono(11)).foregroundStyle(G.lightRoast)
+                            Text("Overall rating").font(G.sans(13, weight: .semibold)).foregroundStyle(G.lightRoast)
                             HStack(spacing: 10) {
                                 ForEach(1...5, id: \.self) { i in
                                     Image(systemName: Double(i) <= rating ? "star.fill" : "star")
@@ -50,8 +50,7 @@ struct WriteReviewView: View {
                         .padding(16)
                         .frame(maxWidth: .infinity)
                         .background(G.kraft)
-                        .clipShape(RoundedRectangle(cornerRadius: 16))
-                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(G.kraftLine, lineWidth: 1))
+                        .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
 
                         // What did you have?
                         VStack(alignment: .leading, spacing: 8) {
@@ -82,7 +81,7 @@ struct WriteReviewView: View {
                         // Review body
                         VStack(alignment: .leading, spacing: 6) {
                             HStack {
-                                Text("YOUR REVIEW").font(G.mono(11)).foregroundStyle(G.lightRoast)
+                                Text("Your review").font(G.sans(13, weight: .semibold)).foregroundStyle(G.lightRoast)
                                 Spacer()
                                 Text("\(reviewText.count)/500").font(G.mono(11)).foregroundStyle(G.lightRoast)
                             }
@@ -105,8 +104,7 @@ struct WriteReviewView: View {
                                     }
                             }
                             .background(G.kraft)
-                            .clipShape(RoundedRectangle(cornerRadius: 14))
-                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(G.kraftLine, lineWidth: 1))
+                            .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
                         }
 
                         // Add photo (Pro only)
@@ -121,8 +119,7 @@ struct WriteReviewView: View {
                                 .frame(maxWidth: .infinity)
                                 .padding(14)
                                 .background(G.kraft)
-                                .clipShape(RoundedRectangle(cornerRadius: 14))
-                                .overlay(RoundedRectangle(cornerRadius: 14).stroke(G.kraftLine, lineWidth: 1))
+                                .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
                             }
                         }
 

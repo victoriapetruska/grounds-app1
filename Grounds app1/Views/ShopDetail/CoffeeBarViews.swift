@@ -10,9 +10,9 @@ struct CoffeeBarCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("THE COFFEE BAR")
-                    .font(G.mono(11))
-                    .foregroundStyle(G.lightRoast)
+                Text("The coffee bar")
+                    .font(G.serif(17, weight: .semibold))
+                    .foregroundStyle(G.darkRoast)
                 Spacer()
                 if canEdit {
                     Button(action: onEdit) {
@@ -48,8 +48,7 @@ struct CoffeeBarCard: View {
         }
         .padding(14)
         .background(G.kraft)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(G.kraftLine, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
     }
 
     private func confirmed(_ n: Int) -> String {

@@ -56,7 +56,7 @@ struct BattlesView: View {
                     // ── Pending Challenges ────────────────────────────────────────
                     if !pending.isEmpty {
                         VStack(alignment: .leading, spacing: 10) {
-                            PaperSectionHeader("INCOMING CHALLENGES", subtitle: "\(pending.count) waiting")
+                            PaperSectionHeader("Incoming challenges", subtitle: "\(pending.count) waiting")
                                 .padding(.horizontal, 20)
 
                             ForEach(pending) { challenge in
@@ -71,7 +71,7 @@ struct BattlesView: View {
                     // ── Active Battles ────────────────────────────────────────────
                     if !active.isEmpty {
                         VStack(alignment: .leading, spacing: 10) {
-                            PaperSectionHeader("ACTIVE BATTLES", subtitle: "\(active.count) in progress")
+                            PaperSectionHeader("Active battles", subtitle: "\(active.count) in progress")
                                 .padding(.horizontal, 20)
 
                             ForEach(active) { challenge in
@@ -84,7 +84,7 @@ struct BattlesView: View {
                     // ── Completed ─────────────────────────────────────────────────
                     if !completed.isEmpty {
                         VStack(alignment: .leading, spacing: 10) {
-                            PaperSectionHeader("COMPLETED", subtitle: "past battles")
+                            PaperSectionHeader("Completed", subtitle: "past battles")
                                 .padding(.horizontal, 20)
 
                             ForEach(completed) { challenge in
@@ -132,8 +132,8 @@ struct CreateBattleBanner: View {
     var body: some View {
         Button(action: onTap) {
             ZStack {
-                RoundedRectangle(cornerRadius: 18).fill(G.kraft)
-                RoundedRectangle(cornerRadius: 18).stroke(G.stampRed.opacity(0.35), lineWidth: 1)
+                RoundedRectangle(cornerRadius: G.Radius.large).fill(G.kraft)
+                RoundedRectangle(cornerRadius: G.Radius.large).stroke(G.stampRed.opacity(0.35), lineWidth: 1)
 
                 HStack(spacing: 16) {
                     ZStack {
@@ -172,8 +172,8 @@ struct PendingChallengeCard: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 16).fill(G.kraft)
-            RoundedRectangle(cornerRadius: 16).stroke(G.stampRed.opacity(0.35), lineWidth: 1)
+            RoundedRectangle(cornerRadius: G.Radius.card).fill(G.kraft)
+            RoundedRectangle(cornerRadius: G.Radius.card).stroke(G.stampRed.opacity(0.35), lineWidth: 1)
 
             VStack(spacing: 14) {
                 // Header
@@ -211,8 +211,7 @@ struct PendingChallengeCard: View {
                                 .font(G.sans(13, weight: .medium)).foregroundStyle(G.lightRoast)
                                 .frame(maxWidth: .infinity).padding(.vertical, 12)
                                 .background(G.parchment)
-                                .clipShape(RoundedRectangle(cornerRadius: 10))
-                                .overlay(RoundedRectangle(cornerRadius: 10).stroke(G.kraftLine, lineWidth: 1))
+                                .clipShape(RoundedRectangle(cornerRadius: G.Radius.small))
                         }
                         Button {
                             responded = true
@@ -222,7 +221,7 @@ struct PendingChallengeCard: View {
                                 .font(G.sans(13, weight: .bold)).foregroundStyle(G.parchment)
                                 .frame(maxWidth: .infinity).padding(.vertical, 12)
                                 .background(G.stampRed)
-                                .clipShape(RoundedRectangle(cornerRadius: 10))
+                                .clipShape(RoundedRectangle(cornerRadius: G.Radius.small))
                         }
                     }
                 }
@@ -247,8 +246,8 @@ struct ActiveBattleCard: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 16).fill(G.kraft)
-            RoundedRectangle(cornerRadius: 16)
+            RoundedRectangle(cornerRadius: G.Radius.card).fill(G.kraft)
+            RoundedRectangle(cornerRadius: G.Radius.card)
                 .stroke(iAmWinning ? G.stampRed.opacity(0.4) : G.kraftLine, lineWidth: 1)
 
             VStack(spacing: 14) {
@@ -312,8 +311,8 @@ struct ActiveBattleCard: View {
                 // Progress bar
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
-                        RoundedRectangle(cornerRadius: 6).fill(G.parchment).frame(height: 8)
-                        RoundedRectangle(cornerRadius: 6)
+                        RoundedRectangle(cornerRadius: G.Radius.small).fill(G.parchment).frame(height: 8)
+                        RoundedRectangle(cornerRadius: G.Radius.small)
                             .fill(G.stampRed)
                             .frame(width: geo.size.width * CGFloat(challenge.challengerProgress), height: 8)
                     }
@@ -378,8 +377,7 @@ struct CompletedBattleCard: View {
         }
         .padding(14)
         .background(G.kraft)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(G.kraftLine, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
     }
 }
 
@@ -451,7 +449,7 @@ struct CreateBattleView: View {
 
                         // Choose friend
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("CHALLENGE").font(G.mono(11)).foregroundStyle(G.lightRoast)
+                            Text("Challenge").font(G.sans(13, weight: .semibold)).foregroundStyle(G.lightRoast)
                             if social.friends.isEmpty {
                                 Text("Add a friend first to challenge them.")
                                     .font(G.sans(13)).foregroundStyle(G.lightRoast)
@@ -467,7 +465,7 @@ struct CreateBattleView: View {
 
                         // Choose type
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("CATEGORY").font(G.mono(11)).foregroundStyle(G.lightRoast)
+                            Text("Category").font(G.sans(13, weight: .semibold)).foregroundStyle(G.lightRoast)
                             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                                 ForEach(ChallengeType.allCases) { type in
                                     ChallengeTypeChip(type: type, isSelected: selectedType == type) {
@@ -479,7 +477,7 @@ struct CreateBattleView: View {
 
                         // Choose duration
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("DURATION").font(G.mono(11)).foregroundStyle(G.lightRoast)
+                            Text("Duration").font(G.sans(13, weight: .semibold)).foregroundStyle(G.lightRoast)
                             HStack(spacing: 8) {
                                 ForEach(ChallengeDuration.allCases, id: \.rawValue) { dur in
                                     Button { selectedDuration = dur } label: {
@@ -509,7 +507,7 @@ struct CreateBattleView: View {
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 15)
                                 .background(selectedFriend != nil ? G.stampRed : G.lightRoast)
-                                .clipShape(RoundedRectangle(cornerRadius: 14))
+                                .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
                             }
                             // Never silently disabled: tapping without a friend explains why.
                             .disabled(sending)
@@ -557,8 +555,8 @@ struct FriendPickerRow: View {
             }
             .padding(12)
             .background(isSelected ? G.stampRed.opacity(0.08) : G.kraft)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(isSelected ? G.stampRed.opacity(0.4) : G.kraftLine, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
+            .overlay(RoundedRectangle(cornerRadius: G.Radius.card).stroke(isSelected ? G.stampRed.opacity(0.4) : G.kraftLine, lineWidth: 1))
         }
         .buttonStyle(.plain)
     }
@@ -582,8 +580,8 @@ struct ChallengeTypeChip: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
             .background(isSelected ? G.stampRed : G.kraft)
-            .clipShape(RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(isSelected ? Color.clear : G.kraftLine, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
+            .overlay(RoundedRectangle(cornerRadius: G.Radius.card).stroke(isSelected ? Color.clear : G.kraftLine, lineWidth: 1))
         }
         .buttonStyle(.plain)
     }

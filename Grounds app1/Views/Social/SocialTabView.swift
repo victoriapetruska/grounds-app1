@@ -18,7 +18,7 @@ struct SocialTabView: View {
                         Text("Brew League")
                             .font(G.serif(24, weight: .bold))
                             .foregroundStyle(G.darkRoast)
-                        Text("Compete. Explore. Discover.")
+                        Text("This week's coffee bragging rights")
                             .font(G.sans(11))
                             .foregroundStyle(G.lightRoast)
                     }
@@ -86,8 +86,7 @@ struct SocialTabButton: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 9)
             .background(isSelected ? G.stampRed : G.kraft)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(isSelected ? Color.clear : G.kraftLine, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
         }
         .buttonStyle(.plain)
     }
@@ -108,14 +107,14 @@ struct FriendsSection: View {
                 }
 
                 if !social.incomingRequests.isEmpty {
-                    Text("FRIEND REQUESTS")
-                        .font(G.mono(11)).foregroundStyle(G.lightRoast)
+                    Text("Friend requests")
+                        .font(G.serif(20, weight: .semibold)).foregroundStyle(G.darkRoast)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     ForEach(social.incomingRequests) { request in
                         FriendRequestRow(request: request)
                     }
-                    Text("FRIENDS")
-                        .font(G.mono(11)).foregroundStyle(G.lightRoast)
+                    Text("Friends")
+                        .font(G.serif(20, weight: .semibold)).foregroundStyle(G.darkRoast)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.top, 8)
                 }
@@ -180,8 +179,8 @@ struct FriendRequestRow: View {
         }
         .padding(12)
         .background(G.kraft)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(G.stampRed.opacity(0.35), lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
+        .overlay(RoundedRectangle(cornerRadius: G.Radius.card).stroke(G.stampRed.opacity(0.35), lineWidth: 1))
     }
 }
 
@@ -225,8 +224,7 @@ struct FriendRow: View {
         }
         .padding(12)
         .background(G.kraft)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(G.kraftLine, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
     }
 }
 
@@ -285,8 +283,7 @@ struct ActivitySection: View {
                         }
                         .padding(12)
                         .background(G.kraft)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(G.kraftLine, lineWidth: 1))
+                        .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
                     }
                 }
             }
@@ -315,8 +312,8 @@ struct AddFriendView: View {
                 InviteFriendsCard()
                     .padding(.horizontal, 20)
 
-                Text("OR SEARCH BY USERNAME")
-                    .font(G.mono(10))
+                Text("Or search by username")
+                    .font(G.sans(13, weight: .semibold))
                     .foregroundStyle(G.lightRoast)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 20)
@@ -325,8 +322,7 @@ struct AddFriendView: View {
                     .foregroundStyle(G.darkRoast)
                     .padding(14)
                     .background(G.kraft)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(G.kraftLine, lineWidth: 1))
+                    .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
                     .textInputAutocapitalization(.never)
                     .padding(.horizontal, 20)
                     .onChange(of: search) { _, query in
@@ -379,7 +375,7 @@ struct AddFriendView: View {
                             }
                             .padding(12)
                             .background(G.kraft)
-                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                            .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
                         }
                     }
                     .padding(.horizontal, 20)
@@ -393,7 +389,7 @@ struct AddFriendView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 15)
                         .background(G.stampRed)
-                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                        .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
                 }
                 .padding(.horizontal, 40)
                 .padding(.bottom, 40)

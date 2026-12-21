@@ -143,8 +143,7 @@ struct MapTabView: View {
                         .submitLabel(.search)
                 }
                 .padding(12)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(G.kraftLine, lineWidth: 1))
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: G.Radius.card))
 
                 // Filter chips
                 if showFilters {
@@ -195,7 +194,6 @@ struct MapTabView: View {
                         .foregroundStyle(G.darkRoast)
                         .padding(.horizontal, 16).padding(.vertical, 10)
                         .background(.ultraThinMaterial, in: Capsule())
-                        .overlay(Capsule().stroke(G.kraftLine, lineWidth: 1))
                         .shadow(color: .black.opacity(0.2), radius: 8)
                     }
                     Spacer()
@@ -254,7 +252,6 @@ struct MapTabView: View {
                         Capsule()
                             .fill(.ultraThinMaterial)
                             .frame(width: 56, height: 26)
-                            .overlay(Capsule().stroke(G.kraftLine, lineWidth: 1))
                             .overlay(
                                 Image(systemName: "chevron.up")
                                     .font(.system(size: 11, weight: .bold))
@@ -597,9 +594,9 @@ struct NearbyPanel: View {
             VStack(spacing: 8) {
                 Capsule().fill(G.kraftLine).frame(width: 40, height: 5)
                 HStack {
-                    Text("\(displayedShops.count) SHOPS NEARBY")
-                        .font(G.mono(11))
-                        .foregroundStyle(G.lightRoast)
+                    Text("\(displayedShops.count) shops nearby")
+                        .font(G.serif(17, weight: .semibold))
+                        .foregroundStyle(G.darkRoast)
                     Spacer()
                     Image(systemName: state == .expanded ? "chevron.down" : "chevron.up")
                         .font(.system(size: 11, weight: .bold))
@@ -741,7 +738,6 @@ struct FilterPill: View {
         .padding(.horizontal, 10).padding(.vertical, 6)
         .background(G.kraft)
         .clipShape(Capsule())
-        .overlay(Capsule().stroke(G.kraftLine, lineWidth: 1))
     }
 }
 
@@ -791,8 +787,7 @@ struct NearbyListRow: View {
         }
         .padding(12)
         .background(G.kraft)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(G.kraftLine, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
     }
 }
 
@@ -817,11 +812,11 @@ struct ShopThumbnail: View {
             }
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .clipShape(RoundedRectangle(cornerRadius: G.Radius.small))
     }
 
     private var placeholder: some View {
-        RoundedRectangle(cornerRadius: 10)
+        RoundedRectangle(cornerRadius: G.Radius.small)
             .fill(G.kraft)
             .overlay(
                 Image(systemName: "cup.and.saucer.fill")

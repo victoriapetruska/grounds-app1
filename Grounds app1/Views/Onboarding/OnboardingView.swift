@@ -46,7 +46,7 @@ struct OnboardingView: View {
                     }
                     .signInWithAppleButtonStyle(.black)
                     .frame(height: 52)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
 
                     if let error = auth.errorMessage {
                         Text(error)
@@ -93,7 +93,6 @@ struct GroundsFieldStyle: TextFieldStyle {
             .foregroundStyle(G.darkRoast)
             .padding(14)
             .background(G.kraft)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(G.kraftLine, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
     }
 }

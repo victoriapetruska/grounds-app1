@@ -17,7 +17,15 @@ extension EnvironmentValues {
 struct ContentView: View {
     @EnvironmentObject var auth: AuthService
     @EnvironmentObject var social: SocialService
-    @State private var selectedTab = 0
+    // Debug builds can open on a given tab for screenshots:
+    // `simctl launch … -debugStartTab 2`. Compiled out of release builds.
+    @State private var selectedTab: Int = {
+        #if DEBUG
+        return UserDefaults.standard.integer(forKey: "debugStartTab")
+        #else
+        return 0
+        #endif
+    }()
     @State private var tabBarHeight: CGFloat = TabBarHeightKey.defaultValue
     @State private var showInviteGoal = false
 

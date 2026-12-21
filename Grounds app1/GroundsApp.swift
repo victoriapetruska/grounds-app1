@@ -23,6 +23,9 @@ struct GroundsApp: App {
             .environmentObject(social)
             .environmentObject(favorites)
             .preferredColorScheme(.light)
+            // Text follows the iPhone's size setting, up to a point where the tighter
+            // layouts (pills, tab bar, pins) still hold together.
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             .onOpenURL { url in social.handleIncomingURL(url) }
             // Also catches the https invite URL if it's ever opened as a universal link.
             .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in

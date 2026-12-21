@@ -130,8 +130,7 @@ struct SubscriptionView: View {
                             }
                         }
                         .background(G.kraft)
-                        .clipShape(RoundedRectangle(cornerRadius: 16))
-                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(G.kraftLine, lineWidth: 1))
+                        .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
                         .padding(.horizontal, 20)
                         .padding(.top, 20)
 
@@ -154,7 +153,7 @@ struct SubscriptionView: View {
                                 .frame(maxWidth: .infinity)
                                 .padding(16)
                                 .background(G.stampRed)
-                                .clipShape(RoundedRectangle(cornerRadius: 14))
+                                .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
                             }
                             .disabled(isPurchasing || store.products.isEmpty)
 
@@ -249,9 +248,9 @@ struct PlanCard: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 16)
         .background(isSelected ? G.stampRed.opacity(0.08) : G.kraft)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
         .overlay(
-            RoundedRectangle(cornerRadius: 16)
+            RoundedRectangle(cornerRadius: G.Radius.card)
                 .stroke(isSelected ? G.stampRed : G.kraftLine, lineWidth: isSelected ? 2 : 1)
         )
     }

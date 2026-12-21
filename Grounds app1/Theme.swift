@@ -47,18 +47,54 @@ struct G {
         startPoint: .topLeading, endPoint: .bottomTrailing
     )
 
+    // ── Type scale ────────────────────────────────────────────────────────────
+    // Every font helper snaps the requested size to one of Apple's text styles, so
+    // the whole app shares one small, consistent scale (instead of 21 ad-hoc sizes)
+    // and follows the iPhone's text-size setting (Dynamic Type).
+    //   11 caption2 · 12 caption · 13 footnote · 15 subheadline · 16 callout
+    //   17 body · 20 title3 · 22 title2 · 28 title · 34 largeTitle
+    static func textStyle(for size: CGFloat) -> Font.TextStyle {
+        switch size {
+        case ..<11.5: return .caption2
+        case ..<12.5: return .caption
+        case ..<13.5: return .footnote
+        case ..<15.5: return .subheadline
+        case ..<16.5: return .callout
+        case ..<18.5: return .body
+        case ..<21:   return .title3
+        case ..<25:   return .title2
+        case ..<31:   return .title
+        default:      return .largeTitle
+        }
+    }
+
+    // ── Shape & spacing ───────────────────────────────────────────────────────
+    enum Radius {
+        static let small: CGFloat = 10   // thumbnails, chips, inputs
+        static let card: CGFloat  = 14   // cards, rows, buttons
+        static let large: CGFloat = 20   // hero blocks, sheets
+    }
+    enum Space {
+        static let xs: CGFloat = 4
+        static let s: CGFloat  = 8
+        static let m: CGFloat  = 12
+        static let l: CGFloat  = 16
+        static let xl: CGFloat = 24
+        static let xxl: CGFloat = 32
+    }
+
     // ── Typography ────────────────────────────────────────────────────────────
     static func title(_ size: CGFloat = 28) -> Font {
-        .system(size: size, weight: .bold, design: .rounded)
+        .system(textStyle(for: size), design: .rounded, weight: .bold)
     }
     static func body(_ size: CGFloat = 15) -> Font {
-        .system(size: size, weight: .regular, design: .rounded)
+        .system(textStyle(for: size), design: .rounded, weight: .regular)
     }
     static func label(_ size: CGFloat = 12) -> Font {
-        .system(size: size, weight: .semibold, design: .rounded)
+        .system(textStyle(for: size), design: .rounded, weight: .semibold)
     }
     static func mono(_ size: CGFloat = 13) -> Font {
-        .system(size: size, weight: .medium, design: .monospaced)
+        .system(textStyle(for: size), design: .monospaced, weight: .medium)
     }
 
     // ── Paper typography (Profile / League / Explore redesign) ──────────────────
@@ -66,10 +102,15 @@ struct G {
     // font bundling needed. .default (not .rounded) is the deliberate break from
     // the "generic habit-tracker" rounded sans used everywhere else in the app.
     static func serif(_ size: CGFloat, weight: Font.Weight = .semibold) -> Font {
-        .system(size: size, weight: weight, design: .serif)
+        .system(textStyle(for: size), design: .serif, weight: weight)
     }
     static func sans(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
-        .system(size: size, weight: weight, design: .default)
+        .system(textStyle(for: size), design: .default, weight: weight)
+    }
+    /// Exact size that never scales — only for text inside fixed-size shapes
+    /// (stamp marks, avatar initials), where growing would overflow the shape.
+    static func serifFixed(_ size: CGFloat, weight: Font.Weight = .semibold) -> Font {
+        .system(size: size, weight: weight, design: .serif)
     }
 }
 
@@ -101,8 +142,7 @@ struct PaperCard<Content: View>: View {
         content
             .padding(padding)
             .background(G.kraft)
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(G.kraftLine, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
     }
 }
 
@@ -131,7 +171,7 @@ struct StampMark: View {
                     .font(.system(size: size * 0.32, weight: .semibold))
             } else {
                 Text(symbol)
-                    .font(G.serif(size * 0.34, weight: .bold))
+                    .font(G.serifFixed(size * 0.34, weight: .bold))
             }
         }
         .foregroundStyle(G.stampRed)
@@ -165,8 +205,8 @@ struct GButton: View {
             .padding(.vertical, 15)
             .background {
                 switch style {
-                case .gold:    RoundedRectangle(cornerRadius: 14).fill(G.stampRed)
-                case .outline: RoundedRectangle(cornerRadius: 14).stroke(G.stampRed, lineWidth: 1.5)
+                case .gold:    RoundedRectangle(cornerRadius: G.Radius.card).fill(G.stampRed)
+                case .outline: RoundedRectangle(cornerRadius: G.Radius.card).stroke(G.stampRed, lineWidth: 1.5)
                 case .ghost:   Color.clear
                 }
             }
@@ -205,7 +245,6 @@ struct TagChip: View {
         .padding(.horizontal, 10).padding(.vertical, 5)
         .background(G.kraft)
         .clipShape(Capsule())
-        .overlay(Capsule().stroke(G.kraftLine, lineWidth: 1))
     }
 }
 
@@ -216,7 +255,7 @@ struct AvatarView: View {
         ZStack {
             Circle().fill(G.parchment)
             Text(String(name.prefix(1)).uppercased())
-                .font(G.serif(size * 0.4, weight: .bold))
+                .font(G.serifFixed(size * 0.4, weight: .bold))
                 .foregroundStyle(G.darkRoast)
         }
         .frame(width: size, height: size)

@@ -39,8 +39,7 @@ struct InviteFriendsCard: View {
             }
             .padding(14)
             .background(G.kraft)
-            .clipShape(RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(G.kraftLine, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
         }
     }
 }
@@ -110,7 +109,7 @@ struct InviteAcceptView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 15)
                     .background(G.stampRed)
-                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                    .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
                 }
                 .disabled(isAdding)
                 .padding(.horizontal, 20)
@@ -212,9 +211,9 @@ struct FoundingMemberProgressCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("FOUNDING MEMBER")
-                    .font(G.mono(11))
-                    .foregroundStyle(G.lightRoast)
+                Text("Founding member")
+                    .font(G.serif(17, weight: .semibold))
+                    .foregroundStyle(G.darkRoast)
                 Spacer()
                 Text("\(min(social.invitesJoinedCount, SocialService.foundingMemberGoal))/\(SocialService.foundingMemberGoal) joined")
                     .font(G.mono(11))
@@ -228,8 +227,7 @@ struct FoundingMemberProgressCard: View {
         }
         .padding(14)
         .background(G.parchment)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(G.kraftLine, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
     }
 }
 

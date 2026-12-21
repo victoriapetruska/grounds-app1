@@ -61,7 +61,7 @@ struct BrewLeagueView: View {
 
                     // ── This week ────────────────────────────────────────────────
                     VStack(alignment: .leading, spacing: 10) {
-                        PaperSectionHeader("THIS WEEK", subtitle: "shops visited")
+                        PaperSectionHeader("This week", subtitle: "shops visited")
                             .padding(.horizontal, 20)
                         VStack(spacing: 8) {
                             ForEach(Array(weeklyRanked.prefix(6).enumerated()), id: \.offset) { i, entry in
@@ -74,7 +74,7 @@ struct BrewLeagueView: View {
 
                     // ── Streak kings ─────────────────────────────────────────────
                     VStack(alignment: .leading, spacing: 10) {
-                        PaperSectionHeader("STREAK KINGS", subtitle: "consecutive days")
+                        PaperSectionHeader("Streak kings", subtitle: "consecutive days")
                             .padding(.horizontal, 20)
                         VStack(spacing: 8) {
                             ForEach(Array(streakRanked.prefix(6).enumerated()), id: \.offset) { i, entry in
@@ -87,7 +87,7 @@ struct BrewLeagueView: View {
 
                     // ── Small biz champion ───────────────────────────────────────
                     VStack(alignment: .leading, spacing: 10) {
-                        PaperSectionHeader("SMALL BIZ CHAMPION", subtitle: "all-time, independents only")
+                        PaperSectionHeader("Small biz champion", subtitle: "all-time")
                             .padding(.horizontal, 20)
                         VStack(spacing: 8) {
                             if mostVisitsRanked.allSatisfy({ $0.totalCheckIns == 0 }) {
@@ -104,7 +104,7 @@ struct BrewLeagueView: View {
 
                     // ── Photo wall ────────────────────────────────────────────────
                     VStack(alignment: .leading, spacing: 10) {
-                        PaperSectionHeader("PHOTO WALL", subtitle: "recent check-ins")
+                        PaperSectionHeader("Photo wall", subtitle: "recent check-ins")
                             .padding(.horizontal, 20)
                         if recentPhotos.isEmpty {
                             PaperEmptyRow(text: "No check-in photos yet — be the first to share one.")
@@ -212,8 +212,7 @@ struct YourLeagueCard: View {
         }
         .padding(18)
         .background(G.kraft)
-        .clipShape(RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(G.kraftLine, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: G.Radius.large))
     }
 }
 
@@ -272,8 +271,8 @@ struct LeagueRow: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .background(isCurrentUser ? G.stampRed.opacity(0.06) : G.kraft)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(isCurrentUser ? G.stampRed.opacity(0.4) : G.kraftLine, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
+        .overlay(RoundedRectangle(cornerRadius: G.Radius.card).stroke(isCurrentUser ? G.stampRed.opacity(0.4) : G.kraftLine, lineWidth: 1))
     }
 }
 
@@ -323,8 +322,7 @@ struct PhotoWallSection: View {
                 }
                 .padding(12)
                 .background(G.kraft)
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(G.kraftLine, lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
             }
         }
     }
