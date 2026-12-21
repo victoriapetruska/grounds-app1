@@ -306,8 +306,12 @@ struct MapTabView: View {
                     shops: vm.filteredShops,
                     state: $nearbySheetState,
                     userLocation: loc.location,
+                    searchedArea: vm.searchedArea,
                     maxHeight: panelMaxHeight,
-                    isLoading: vm.isSearching
+                    isLoading: vm.isSearching,
+                    onNearMe: {
+                        if let here = loc.location { vm.centerOnUser(here) } else { vm.searchedArea = nil }
+                    }
                 ) { shop in
                     openShop(shop)
                 }
@@ -525,8 +529,11 @@ struct NearbyPanel: View {
     let shops: [CoffeeShop]
     @Binding var state: NearbySheetState
     let userLocation: CLLocation?
+    /// Set after "Search this area": the list follows that area, not the person.
+    var searchedArea: MKCoordinateRegion? = nil
     let maxHeight: CGFloat
     var isLoading: Bool = false
+    var onNearMe: () -> Void = {}
     let onSelect: (CoffeeShop) -> Void
 
     // Plain @State (not @GestureState) — we need to reset this in the exact same
@@ -556,24 +563,47 @@ struct NearbyPanel: View {
         maxHeight - visibleHeight
     }
 
-    private func distanceMiles(to shop: CoffeeShop) -> Double? {
-        guard let userLocation else { return nil }
+    private func miles(from origin: CLLocation?, to shop: CoffeeShop) -> Double? {
+        guard let origin else { return nil }
         let shopLocation = CLLocation(latitude: shop.latitude, longitude: shop.longitude)
-        return userLocation.distance(from: shopLocation) / 1609.34
+        return origin.distance(from: shopLocation) / 1609.34
+    }
+
+    private func isInside(_ area: MKCoordinateRegion, _ shop: CoffeeShop) -> Bool {
+        abs(shop.latitude - area.center.latitude) <= area.span.latitudeDelta / 2 &&
+        abs(shop.longitude - area.center.longitude) <= area.span.longitudeDelta / 2
+    }
+
+    /// Changes whenever the searched area does (MKCoordinateRegion isn't Equatable).
+    private var areaKey: [Double] {
+        guard let a = searchedArea else { return [] }
+        return [a.center.latitude, a.center.longitude, a.span.latitudeDelta, a.span.longitudeDelta]
     }
 
     private func recomputeDisplayedShops() {
-        var withDistance = shops.map { (shop: $0, miles: distanceMiles(to: $0)) }
+        // Sort and range are measured from the searched area's center when there is
+        // one, otherwise from the person. Rows always show distance from the person.
+        let origin = searchedArea.map { CLLocation(latitude: $0.center.latitude, longitude: $0.center.longitude) }
+            ?? userLocation
+        var pool = shops
+        if let searchedArea { pool = pool.filter { isInside(searchedArea, $0) } }
+        var rows = pool.map { (shop: $0, miles: miles(from: userLocation, to: $0), key: miles(from: origin, to: $0)) }
         if range != .any {
-            withDistance = withDistance.filter { ($0.miles ?? 0) <= range.rawValue }
+            rows = rows.filter { ($0.key ?? 0) <= range.rawValue }
         }
         switch sortOption {
         case .rating:
-            withDistance.sort { ($0.shop.rating ?? 0) > ($1.shop.rating ?? 0) }
+            rows.sort { ($0.shop.rating ?? 0) > ($1.shop.rating ?? 0) }
         case .distance:
-            withDistance.sort { ($0.miles ?? .greatestFiniteMagnitude) < ($1.miles ?? .greatestFiniteMagnitude) }
+            rows.sort { ($0.key ?? .greatestFiniteMagnitude) < ($1.key ?? .greatestFiniteMagnitude) }
         }
-        displayedShops = withDistance
+        displayedShops = rows.map { (shop: $0.shop, miles: $0.miles) }
+    }
+
+    private var headerTitle: String {
+        if displayedShops.isEmpty && isLoading { return "Finding shops…" }
+        let place = searchedArea == nil ? "nearby" : "in this area"
+        return displayedShops.count == 1 ? "1 shop \(place)" : "\(displayedShops.count) shops \(place)"
     }
 
     /// One gesture handles both drag-to-resize (tracking the finger 1:1 from the very
@@ -618,12 +648,21 @@ struct NearbyPanel: View {
             VStack(spacing: 8) {
                 Capsule().fill(G.kraftLine).frame(width: 40, height: 5)
                 HStack {
-                    Text(displayedShops.isEmpty && isLoading ? "Finding shops…"
-                         : displayedShops.count == 1 ? "1 shop nearby"
-                         : "\(displayedShops.count) shops nearby")
+                    Text(headerTitle)
                         .font(G.serif(17, weight: .semibold))
                         .foregroundStyle(G.darkRoast)
+                        .contentTransition(.numericText())
                     Spacer()
+                    if searchedArea != nil {
+                        Button(action: onNearMe) {
+                            Label("Near me", systemImage: "location.fill")
+                                .font(G.sans(13, weight: .semibold))
+                                .foregroundStyle(G.stampRed)
+                                .padding(.horizontal, 10).padding(.vertical, 5)
+                                .background(G.kraft, in: Capsule())
+                        }
+                        .buttonStyle(.pressable)
+                    }
                     Image(systemName: state == .expanded ? "chevron.down" : "chevron.up")
                         .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(G.lightRoast)
@@ -686,6 +725,8 @@ struct NearbyPanel: View {
         .onChange(of: shops) { _, _ in recomputeDisplayedShops() }
         .onChange(of: sortOption) { _, _ in recomputeDisplayedShops() }
         .onChange(of: range) { _, _ in recomputeDisplayedShops() }
+        .onChange(of: areaKey) { _, _ in recomputeDisplayedShops() }
+        .onChange(of: userLocation) { _, _ in recomputeDisplayedShops() }
     }
 }
 

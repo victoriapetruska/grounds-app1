@@ -29,6 +29,10 @@ class MapViewModel: ObservableObject {
     /// onChange(of: mapRegion) isn't possible.
     @Published var cameraRevision: Int = 0
 
+    /// The map area the person last searched with "Search this area". While set, the
+    /// list shows that area's shops instead of the ones around them. nil = near me.
+    @Published var searchedArea: MKCoordinateRegion?
+
     enum DataSource { case loading, google, failed }
 
     /// Filter chips: only tags that real shops currently loaded actually have, so a
@@ -56,6 +60,7 @@ class MapViewModel: ObservableObject {
 
     // ── Location handling ─────────────────────────────────────────────────────
     func centerOnUser(_ location: CLLocation) {
+        searchedArea = nil
         let coord = location.coordinate
         withAnimation(.easeInOut(duration: 0.8)) {
             mapRegion = MKCoordinateRegion(
@@ -110,6 +115,7 @@ class MapViewModel: ObservableObject {
 
     // ── Called when user taps "Search this area" after panning ───────────────
     func fetchForVisibleRegion() {
+        searchedArea = mapRegion
         Task { await fetchNearby(region: mapRegion, forceRefresh: true) }
     }
 
