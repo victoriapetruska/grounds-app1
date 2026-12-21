@@ -22,6 +22,7 @@ struct ProfileTabView: View {
     @State private var selectedListID: UUID?
     @State private var showStats = false
     @State private var showIconPicker = false
+    @State private var showTipJar = false
     @State private var isDeletingAccount = false
     @State private var deleteAccountError: String?
     @Environment(\.tabBarHeight) private var tabBarClearance
@@ -314,6 +315,19 @@ struct ProfileTabView: View {
                                 .background(G.kraft)
                             }
                             .buttonStyle(.pressable)
+                            Button { showTipJar = true } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "cup.and.saucer.fill").foregroundStyle(G.stampRed).frame(width: 22)
+                                    Text("Tip jar").font(G.sans(15)).foregroundStyle(G.darkRoast)
+                                    Spacer()
+                                    Text("Buy me a coffee").font(G.sans(13)).foregroundStyle(G.lightRoast)
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 12, weight: .semibold)).foregroundStyle(G.lightRoast)
+                                }
+                                .padding(16)
+                                .background(G.kraft)
+                            }
+                            .buttonStyle(.pressable)
                             PaperLinkRow(icon: "questionmark.circle.fill", label: "Help & feedback",
                                          url: "https://joingrounds.app/support.html")
                             PaperLinkRow(icon: "hand.raised.fill", label: "Privacy policy",
@@ -354,6 +368,7 @@ struct ProfileTabView: View {
             .sheet(isPresented: $showSubscription) { SubscriptionView() }
             .sheet(isPresented: $showStats) { CoffeeStatsView(userID: user.id) }
             .sheet(isPresented: $showIconPicker) { AppIconPicker().presentationDetents([.medium]) }
+            .sheet(isPresented: $showTipJar) { TipJarView().presentationDetents([.medium, .large]) }
             .confirmationDialog("Delete your Grounds account?", isPresented: $confirmDeleteAccount, titleVisibility: .visible) {
                 Button("Delete account", role: .destructive) { deleteAccount() }
             } message: {

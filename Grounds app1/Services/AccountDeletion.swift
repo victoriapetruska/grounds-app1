@@ -109,7 +109,7 @@ enum AccountDeletion {
         let defaults = UserDefaults.standard
         for key in ["grounds.favoriteShops", "grounds.foundingMember",
                     "grounds.invitePromptSeen", "hiddenReviewerIDs",
-                    "grounds.spotLists"] {
+                    "grounds.spotLists", "grounds.tipsGiven"] {
             defaults.removeObject(forKey: key)
         }
         let avatar = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]

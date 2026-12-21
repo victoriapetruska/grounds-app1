@@ -1,65 +1,111 @@
 {
-  "identifier" : "E1DDBF74-36D1-4B1B-8912-471321E2F5AD",
-  "nonRenewingSubscriptions" : [],
-  "products" : [],
-  "settings" : {
-    "_locale" : "en_US"
-  },
-  "subscriptionGroups" : [
+  "identifier": "E1DDBF74-36D1-4B1B-8912-471321E2F5AD",
+  "nonRenewingSubscriptions": [],
+  "products": [
     {
-      "id" : "FB57E01E-2B46-4E14-962E-5F50A260B491",
-      "localizations" : [],
-      "name" : "Grounds Pro",
-      "subscriptions" : [
+      "displayPrice": "1.99",
+      "familyShareable": false,
+      "internalID": "0AE00277-7AF5-457E-B019-5505D927A680",
+      "localizations": [
         {
-          "adHocOffers" : [],
-          "codeOffers" : [],
-          "displayPrice" : "4.99",
-          "familyShareable" : false,
-          "groupNumber" : 1,
-          "internalID" : "624A7510-C79E-4033-9EE8-BEEBC824432B",
-          "introductoryOffer" : null,
-          "localizations" : [
+          "description": "A small tip for the developer. Unlocks nothing; just says thanks.",
+          "displayName": "A cortado",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "grounds_tip_small",
+      "referenceName": "A cortado",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "4.99",
+      "familyShareable": false,
+      "internalID": "ED3878E4-1C97-4D83-8B65-268C19ED6F9C",
+      "localizations": [
+        {
+          "description": "A tip for the developer. Unlocks nothing; just says thanks.",
+          "displayName": "A latte",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "grounds_tip_medium",
+      "referenceName": "A latte",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "9.99",
+      "familyShareable": false,
+      "internalID": "A3D4BD64-CF75-469F-AF65-B451150B5C01",
+      "localizations": [
+        {
+          "description": "A big tip for the developer. Unlocks nothing; just says thanks.",
+          "displayName": "A bag of beans",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "grounds_tip_large",
+      "referenceName": "A bag of beans",
+      "type": "Consumable"
+    }
+  ],
+  "settings": {
+    "_locale": "en_US"
+  },
+  "subscriptionGroups": [
+    {
+      "id": "FB57E01E-2B46-4E14-962E-5F50A260B491",
+      "localizations": [],
+      "name": "Grounds Pro",
+      "subscriptions": [
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "4.99",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "624A7510-C79E-4033-9EE8-BEEBC824432B",
+          "introductoryOffer": null,
+          "localizations": [
             {
-              "description" : "Unlimited check-ins, photo & video reviews, and full leaderboard access.",
-              "displayName" : "Grounds Pro Monthly",
-              "locale" : "en_US"
+              "description": "Every shop photo, photos on reviews, lists, coffee stats and app icons.",
+              "displayName": "Grounds Pro Monthly",
+              "locale": "en_US"
             }
           ],
-          "productID" : "grounds_pro_monthly",
-          "recurringSubscriptionPeriod" : "P1M",
-          "referenceName" : "Grounds Pro Monthly",
-          "subscriptionGroupID" : "FB57E01E-2B46-4E14-962E-5F50A260B491",
-          "type" : "RecurringSubscription",
-          "winBackOffers" : []
+          "productID": "grounds_pro_monthly",
+          "recurringSubscriptionPeriod": "P1M",
+          "referenceName": "Grounds Pro Monthly",
+          "subscriptionGroupID": "FB57E01E-2B46-4E14-962E-5F50A260B491",
+          "type": "RecurringSubscription",
+          "winBackOffers": []
         },
         {
-          "adHocOffers" : [],
-          "codeOffers" : [],
-          "displayPrice" : "34.99",
-          "familyShareable" : false,
-          "groupNumber" : 1,
-          "internalID" : "A6C9A6C1-6E3E-4D25-9D0A-1E9C4E0B7B21",
-          "introductoryOffer" : null,
-          "localizations" : [
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "34.99",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "A6C9A6C1-6E3E-4D25-9D0A-1E9C4E0B7B21",
+          "introductoryOffer": null,
+          "localizations": [
             {
-              "description" : "Unlimited check-ins, photo & video reviews, and full leaderboard access. Best value.",
-              "displayName" : "Grounds Pro Annual",
-              "locale" : "en_US"
+              "description": "Every shop photo, photos on reviews, lists, coffee stats and app icons.",
+              "displayName": "Grounds Pro Annual",
+              "locale": "en_US"
             }
           ],
-          "productID" : "grounds_pro_annual",
-          "recurringSubscriptionPeriod" : "P1Y",
-          "referenceName" : "Grounds Pro Annual",
-          "subscriptionGroupID" : "FB57E01E-2B46-4E14-962E-5F50A260B491",
-          "type" : "RecurringSubscription",
-          "winBackOffers" : []
+          "productID": "grounds_pro_annual",
+          "recurringSubscriptionPeriod": "P1Y",
+          "referenceName": "Grounds Pro Annual",
+          "subscriptionGroupID": "FB57E01E-2B46-4E14-962E-5F50A260B491",
+          "type": "RecurringSubscription",
+          "winBackOffers": []
         }
       ]
     }
   ],
-  "version" : {
-    "major" : 3,
-    "minor" : 0
+  "version": {
+    "major": 3,
+    "minor": 0
   }
 }
