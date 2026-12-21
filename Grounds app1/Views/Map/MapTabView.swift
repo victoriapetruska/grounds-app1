@@ -264,9 +264,8 @@ struct MapTabView: View {
             // ── Nearby shops — a custom draggable panel (not a system sheet, which
             // would dock flush to the screen edge and cover our custom tab bar).
             // Drag the handle to peek/expand/hide; tap a shop to open its detail.
-            // Stays mounted (just hidden) while a shop's detail is open, so closing the
-            // detail returns you to the same panel height, scroll position and filters
-            // instead of a freshly rebuilt panel reset to peek.
+            // Stays mounted while a shop's page is open, so closing it returns you to
+            // the same panel height, scroll position and filters.
             VStack {
                 Spacer()
                 NearbyPanel(
@@ -277,7 +276,7 @@ struct MapTabView: View {
                     isDragging: $isPanelDragging
                 ) { shop in
                     vm.selectShop(shop)
-                    showDetail = true
+                    withAnimation(.easeInOut(duration: 0.28)) { showDetail = true }
                 }
                 // Fixed clip window matching the panel's own fixed maxHeight — the
                 // panel offsets itself within this; the window itself never resizes.
@@ -285,13 +284,20 @@ struct MapTabView: View {
                 .clipped()
                 .padding(.bottom, tabBarClearance)
             }
-            .opacity(showDetail ? 0 : 1)
+            // Left visible (just not tappable) under the shop page, which fully covers
+            // it — so it's already in place as the page slides away, instead of
+            // fading in afterwards and leaving a moment of bare map.
             .allowsHitTesting(!showDetail)
-            .animation(.easeInOut(duration: 0.2), value: showDetail)
-        }
-        .sheet(isPresented: $showDetail) {
-            if let shop = vm.selectedShop {
-                ShopDetailView(initialShop: shop, vm: vm, userLocation: loc.location)
+
+            // ── Shop page — shown inside the tab, not as a draggable sheet ────
+            // Sits above the tab bar, can't be dragged, closes only with its X.
+            if showDetail, let shop = vm.selectedShop {
+                ShopDetailView(initialShop: shop, vm: vm, userLocation: loc.location) {
+                    withAnimation(.easeInOut(duration: 0.28)) { showDetail = false }
+                }
+                .padding(.bottom, tabBarClearance)
+                .transition(.move(edge: .trailing))
+                .zIndex(10)
             }
         }
         .sheet(isPresented: $showSubscription) {

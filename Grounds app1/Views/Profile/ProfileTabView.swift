@@ -18,6 +18,7 @@ struct ProfileTabView: View {
     @StateObject private var savedDetailVM = MapViewModel()
     @StateObject private var loc = LocationService()
     @State private var openSavedShop: CoffeeShop?
+    @Environment(\.tabBarHeight) private var tabBarClearance
 
     var user: User { auth.currentUser }
 
@@ -39,7 +40,7 @@ struct ProfileTabView: View {
         // enrichShop only updates shops already in the VM's list.
         savedDetailVM.shops = [shop]
         savedDetailVM.selectShop(shop)
-        openSavedShop = shop
+        withAnimation(.easeInOut(duration: 0.28)) { openSavedShop = shop }
     }
 
     private func loadAvatarFromDisk() {
@@ -249,8 +250,16 @@ struct ProfileTabView: View {
                 }
             }
             .sheet(isPresented: $showSubscription) { SubscriptionView() }
-            .sheet(item: $openSavedShop) { shop in
-                ShopDetailView(initialShop: shop, vm: savedDetailVM, userLocation: loc.location)
+        }
+        .overlay {
+            // Same inline, non-draggable shop page as the map tab.
+            if let shop = openSavedShop {
+                ShopDetailView(initialShop: shop, vm: savedDetailVM, userLocation: loc.location) {
+                    withAnimation(.easeInOut(duration: 0.28)) { openSavedShop = nil }
+                }
+                .padding(.bottom, tabBarClearance)
+                .ignoresSafeArea(edges: .bottom)
+                .transition(.move(edge: .trailing))
             }
         }
         .onAppear { loadAvatarFromDisk() }

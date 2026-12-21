@@ -61,10 +61,11 @@ private nonisolated struct DetailsResult: Decodable {
     let formattedPhoneNumber: String?
     let openingHours: WeekdayHours?
     let reviews: [GoogleReviewPayload]?
+    let photos: [PhotoRef]?
     enum CodingKeys: String, CodingKey {
         case formattedPhoneNumber = "formatted_phone_number"
         case openingHours         = "opening_hours"
-        case reviews
+        case reviews, photos
     }
 }
 
@@ -90,6 +91,8 @@ nonisolated struct GoogleDetails {
     let hours: [String: String]
     let phone: String?
     let reviews: [Review]
+    /// Nearby Search only ever returns one photo per place; Details returns up to 10.
+    let photos: [String]
 }
 
 // MARK: - Service
@@ -149,9 +152,11 @@ actor GooglePlacesService {
         return allShops
     }
 
-    // MARK: - Place Details (hours, phone, reviews)
+    // MARK: - Place Details (hours, phone, reviews, photos)
     func fetchDetails(placeID: String) async throws -> GoogleDetails? {
-        let fields = "formatted_phone_number,opening_hours,reviews"
+        // `photos` is in the same Basic data tier as the request itself — no extra
+        // Details cost. Each photo is only billed when actually loaded on screen.
+        let fields = "formatted_phone_number,opening_hours,reviews,photos"
         let urlStr = "\(base)/details/json?place_id=\(placeID)&fields=\(fields)&key=\(apiKey)"
         guard let url = URL(string: urlStr) else { return nil }
         let (data, _)  = try await URLSession.shared.data(from: url)
@@ -188,7 +193,12 @@ actor GooglePlacesService {
             )
         }
 
-        return GoogleDetails(hours: hoursDict, phone: result.formattedPhoneNumber, reviews: reviews)
+        let photoURLs = (result.photos ?? []).prefix(8).map {
+            GooglePlacesService.photoURL(reference: $0.photoReference, maxWidth: 1000)
+        }
+
+        return GoogleDetails(hours: hoursDict, phone: result.formattedPhoneNumber,
+                             reviews: reviews, photos: Array(photoURLs))
     }
 
     // MARK: - Photo URL

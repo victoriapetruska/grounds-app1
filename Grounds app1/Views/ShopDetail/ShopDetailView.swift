@@ -7,6 +7,9 @@ struct ShopDetailView: View {
     let initialShop: CoffeeShop
     @ObservedObject var vm: MapViewModel
     let userLocation: CLLocation?
+    /// When set, the page is shown inline inside a tab (not as a sheet) and the X
+    /// calls this instead of dismiss().
+    var onClose: (() -> Void)? = nil
 
     /// Tracks vm.selectedShop live so async enrichment (fuller photo set, hours, phone)
     /// reaches the already-presented sheet instead of being stuck on the initial snapshot.
@@ -24,6 +27,38 @@ struct ShopDetailView: View {
     @State private var didCheckIn = false
     @State private var checkInBlockedMessage: String?
     @State private var realCheckInCount = 0
+    @State private var photoViewerStart: PhotoViewerStart?
+    @State private var heroIndex = 0
+
+    /// True when there are photos beyond the free limit, so the carousel ends with a
+    /// "See all photos with Pro" card.
+    private var hasLockedPhotos: Bool { viewablePhotos.count < shop.photos.count }
+
+    // Pull-to-close (inline page only): overscrolling past the top by this much and
+    // letting go closes the page. Shorter pulls just rubber-band back as usual.
+    // 150 (not lower) so a casual scroll-to-top flick can't close it by accident.
+    private static let pullToCloseThreshold: CGFloat = 150
+    @State private var pullDistance: CGFloat = 0
+    @State private var pullArmed = false
+    @State private var closeOffset: CGFloat = 0
+
+    private func closeByPull() {
+        withAnimation(.easeIn(duration: 0.22)) {
+            closeOffset = 1000
+        } completion: {
+            onClose?()
+        }
+    }
+
+    private var isEmbedded: Bool { onClose != nil }
+    /// Free users can view the first 3 photos, matching the Photos tab's Pro lock.
+    private var viewablePhotos: [String] {
+        auth.currentUser.isPremium ? shop.photos : Array(shop.photos.prefix(3))
+    }
+
+    private func close() {
+        if let onClose { onClose() } else { dismiss() }
+    }
 
     /// Must be within this distance of the shop to check in — prevents faking a visit for leaderboard points.
     static let maxCheckInDistanceMeters: CLLocationDistance = 150
@@ -62,7 +97,7 @@ struct ShopDetailView: View {
 
                         // Close + favorite
                         HStack {
-                            Button { dismiss() } label: {
+                            Button { close() } label: {
                                 Image(systemName: "xmark")
                                     .font(.system(size: 14, weight: .semibold))
                                     .foregroundStyle(G.darkRoast)
@@ -168,7 +203,8 @@ struct ShopDetailView: View {
                         Group {
                             switch selectedTab {
                             case 0: ReviewsTab(reviews: reviews, onWrite: { showWriteReview = true })
-                            case 1: PhotosTab(shop: shop, onPro: { showSubscription = true }, isPremium: auth.currentUser.isPremium)
+                            case 1: PhotosTab(shop: shop, onPro: { showSubscription = true }, isPremium: auth.currentUser.isPremium,
+                                               onOpenPhoto: { photoViewerStart = PhotoViewerStart(index: $0) })
                             default: InfoTab(shop: shop)
                             }
                         }
@@ -176,9 +212,49 @@ struct ShopDetailView: View {
                     .padding(20)
                     .background(G.parchment)
                 }
+                // The page's paper background travels with the content (and extends far
+                // below it so bottom overscroll never shows a gap). Inline, the scroll
+                // view itself is clear, so pulling down at the top slides the whole page
+                // down and reveals the live map / tab behind it, like lifting a card.
+                .background(alignment: .top) {
+                    G.parchment.padding(.bottom, -2000)
+                }
             }
-            .background(G.parchment)
+            .background(isEmbedded ? Color.clear : G.parchment)
             .ignoresSafeArea(edges: .top)
+            .onScrollGeometryChange(for: CGFloat.self) { geo in
+                -(geo.contentOffset.y + geo.contentInsets.top)
+            } action: { _, overscroll in
+                guard isEmbedded else { return }
+                pullDistance = max(0, overscroll)
+                let armed = pullDistance >= Self.pullToCloseThreshold
+                if armed != pullArmed { pullArmed = armed }
+            }
+            .onScrollPhaseChange { oldPhase, newPhase in
+                // Finger lifted while past the threshold → close.
+                if isEmbedded, oldPhase == .interacting, newPhase != .interacting, pullArmed {
+                    closeByPull()
+                }
+            }
+            .sensoryFeedback(.impact(weight: .light), trigger: pullArmed) { _, armed in armed }
+
+            // ── Pull-to-close hint ────────────────────────────────────────────
+            if isEmbedded && pullDistance > 8 {
+                VStack {
+                    Label(pullArmed ? "Release to close" : "Pull to close",
+                          systemImage: pullArmed ? "xmark" : "chevron.down")
+                        .font(G.sans(12, weight: .semibold))
+                        .foregroundStyle(pullArmed ? G.parchment : G.darkRoast)
+                        .padding(.horizontal, 12).padding(.vertical, 7)
+                        .background(pullArmed ? G.stampRed : G.kraft, in: Capsule())
+                        .overlay(Capsule().stroke(G.kraftLine, lineWidth: pullArmed ? 0 : 1))
+                        .opacity(min(1, pullDistance / Self.pullToCloseThreshold))
+                        .animation(.easeOut(duration: 0.15), value: pullArmed)
+                        .padding(.top, 6)
+                    Spacer()
+                }
+                .allowsHitTesting(false)
+            }
 
             // ── Write review button ───────────────────────────────────────────
             if selectedTab == 0 {
@@ -193,15 +269,23 @@ struct ShopDetailView: View {
                         .background(G.stampRed)
                         .clipShape(RoundedRectangle(cornerRadius: 14))
                         .padding(.horizontal, 20)
-                        .padding(.bottom, 34)
+                        // Inline above the tab bar there's no home indicator to clear.
+                        .padding(.bottom, isEmbedded ? 14 : 34)
                         .background(G.parchment.opacity(0.95))
                 }
+                // Moves down with the page while pulling to close, instead of staying
+                // pinned at the bottom over the revealed map.
+                .offset(y: pullDistance)
             }
         }
+        .offset(y: closeOffset)
         .task(id: shop.id) { await loadRealData() }
         .onChange(of: shop) { favorites.updateIfSaved($0) }
         .sheet(isPresented: $showWriteReview) {
             WriteReviewView(shop: shop)
+        }
+        .fullScreenCover(item: $photoViewerStart) { start in
+            PhotoViewer(photos: viewablePhotos, startIndex: start.index)
         }
         .sheet(isPresented: $showSubscription) {
             SubscriptionView()
@@ -233,22 +317,64 @@ struct ShopDetailView: View {
         return map[tag]
     }
 
+    /// Swipeable photo carousel. Tap a photo to open it full screen.
     @ViewBuilder
     private var heroPhoto: some View {
-        if let urlString = shop.photos.first, let url = URL(string: urlString) {
-            AsyncImage(url: url) { phase in
-                switch phase {
-                case .success(let img):
-                    img.resizable().scaledToFill()
-                        .frame(height: 240)
-                        .clipped()
-                default:
-                    heroPlaceholder
+        if viewablePhotos.isEmpty {
+            heroPlaceholder
+        } else {
+            let pageCount = viewablePhotos.count + (hasLockedPhotos ? 1 : 0)
+            TabView(selection: $heroIndex) {
+                ForEach(viewablePhotos.indices, id: \.self) { i in
+                    AsyncImage(url: URL(string: viewablePhotos[i])) { phase in
+                        switch phase {
+                        case .success(let img):
+                            img.resizable().scaledToFill()
+                        default:
+                            heroPlaceholder
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 240)
+                    .clipped()
+                    .contentShape(Rectangle())
+                    .onTapGesture { photoViewerStart = PhotoViewerStart(index: i) }
+                    .tag(i)
+                }
+
+                if hasLockedPhotos {
+                    Button { showSubscription = true } label: {
+                        VStack(spacing: 8) {
+                            Image(systemName: "lock.fill").font(.system(size: 26))
+                            Text("See all \(shop.photos.count) photos with Pro")
+                                .font(G.sans(14, weight: .semibold))
+                        }
+                        .foregroundStyle(G.parchment)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(G.darkRoast)
+                    }
+                    .frame(height: 240)
+                    .tag(viewablePhotos.count)
                 }
             }
+            .tabViewStyle(.page(indexDisplayMode: pageCount > 1 ? .always : .never))
             .frame(height: 240)
-        } else {
-            heroPlaceholder
+            .overlay(alignment: .bottomTrailing) {
+                if heroIndex < viewablePhotos.count {
+                    Label("\(heroIndex + 1) / \(viewablePhotos.count)", systemImage: "photo.on.rectangle")
+                        .font(G.mono(11))
+                        .foregroundStyle(G.darkRoast)
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 28)   // clear of the page dots
+                        .allowsHitTesting(false)
+                }
+            }
+            // Photos arrive in a fuller set after details load; keep the index valid.
+            .onChange(of: viewablePhotos.count) { _, count in
+                if heroIndex >= count + (hasLockedPhotos ? 1 : 0) { heroIndex = 0 }
+            }
         }
     }
 
@@ -340,6 +466,7 @@ struct PhotosTab: View {
     let shop: CoffeeShop
     let onPro: () -> Void
     let isPremium: Bool
+    var onOpenPhoto: (Int) -> Void = { _ in }
     let columns = [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())]
 
     var body: some View {
@@ -376,7 +503,11 @@ struct PhotosTab: View {
                         }
                     }
                     .frame(height: 100)
-                    .onTapGesture { if i >= 3 && !isPremium { onPro() } }
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        if i >= 3 && !isPremium { onPro() }
+                        else if i < shop.photos.count { onOpenPhoto(i) }
+                    }
                 }
             }
 
@@ -585,6 +716,70 @@ struct CheckInConfirmView: View {
             )
             isSharing = false
             dismiss()
+        }
+    }
+}
+
+// MARK: - Full-screen photo viewer
+
+struct PhotoViewerStart: Identifiable {
+    let index: Int
+    var id: Int { index }
+}
+
+/// Swipeable full-screen photos, opened by tapping the hero image or a photo in the grid.
+struct PhotoViewer: View {
+    let photos: [String]
+    @State private var index: Int
+    @Environment(\.dismiss) private var dismiss
+
+    init(photos: [String], startIndex: Int) {
+        self.photos = photos
+        _index = State(initialValue: min(max(0, startIndex), max(0, photos.count - 1)))
+    }
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            Color.black.ignoresSafeArea()
+
+            TabView(selection: $index) {
+                ForEach(photos.indices, id: \.self) { i in
+                    AsyncImage(url: URL(string: photos[i])) { phase in
+                        switch phase {
+                        case .success(let img):
+                            img.resizable().scaledToFit()
+                        case .failure:
+                            Image(systemName: "photo")
+                                .font(.system(size: 40))
+                                .foregroundStyle(.white.opacity(0.4))
+                        default:
+                            ProgressView().tint(.white)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .tag(i)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: photos.count > 1 ? .always : .never))
+            .ignoresSafeArea()
+
+            HStack {
+                if photos.count > 1 {
+                    Text("\(index + 1) of \(photos.count)")
+                        .font(G.mono(12))
+                        .foregroundStyle(.white.opacity(0.85))
+                }
+                Spacer()
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(10)
+                        .background(.white.opacity(0.15), in: Circle())
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
         }
     }
 }
