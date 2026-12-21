@@ -4,40 +4,33 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>You're invited to Grounds</title>
+<meta name="theme-color" content="#F4EAD8">
 <meta property="og:title" content="You're invited to Grounds">
-<meta property="og:description" content="Find great indie coffee shops and compete with friends on the Brew League.">
-<style>
-  :root { --parchment:#F4EAD8; --kraft:#E4D4B8; --line:#CBB690; --tan:#B08D5F; --dark:#2B1B12; --red:#A63D2C; }
-  * { box-sizing: border-box; }
-  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
-         background:var(--parchment); color:var(--dark);
-         font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; padding:24px; }
-  .card { width:100%; max-width:380px; background:var(--kraft); border:1px solid var(--line);
-          border-radius:20px; padding:36px 24px 28px; text-align:center; }
-  .stamp { width:84px; height:84px; margin:0 auto 18px; border-radius:50%; border:3px solid var(--red);
-           display:flex; align-items:center; justify-content:center; font-size:38px; }
-  .brand { font-family:Georgia, "Times New Roman", serif; font-weight:700; font-size:15px;
-           letter-spacing:.12em; text-transform:uppercase; color:var(--tan); margin:0 0 6px; }
-  h1 { font-family:Georgia, "Times New Roman", serif; font-size:26px; line-height:1.2; margin:0 0 10px; }
-  p { color:var(--tan); font-size:15px; line-height:1.5; margin:0 0 26px; }
-  .btn { display:block; width:100%; padding:15px; border-radius:14px; font-size:16px; font-weight:600;
-         text-decoration:none; margin-bottom:10px; }
-  .primary { background:var(--red); color:var(--parchment); }
-  .secondary { background:transparent; color:var(--dark); border:1px solid var(--line); }
-  .note { font-size:12px; margin:14px 0 0; }
-  .hidden { display:none; }
-</style>
+<meta property="og:description" content="Find great coffee shops near you and see which friend finds the most new places each week.">
+<meta property="og:image" content="https://joingrounds.app/assets/app-icon.png">
+<link rel="icon" href="assets/grounds-pin.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="stylesheet" href="assets/site.css">
 </head>
 <body>
-<main class="card">
-  <div class="stamp" aria-hidden="true">☕</div>
-  <div class="brand">Grounds</div>
-  <h1 id="title">You're invited to Grounds</h1>
-  <p>Find great indie coffee shops, keep your streak going, and compete with friends on the weekly Brew League.</p>
-  <a id="open" class="btn primary" href="grounds://invite">Open in Grounds</a>
-  <a id="store" class="btn secondary hidden" href="#">Get Grounds on the App Store</a>
-  <p id="soon" class="note">Grounds is coming soon to the App Store.</p>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="wordmark" href="/"><img src="assets/grounds-pin.svg" alt="">grounds</a>
+  </div>
+</header>
+
+<main class="invite">
+  <div class="inner">
+    <img class="pin" src="assets/grounds-pin.svg" alt="">
+    <h1 id="title">You're invited to Grounds</h1>
+    <p>Grounds maps the independent coffee shops near you. Add each other to compare stamp cards and race to find new places each week.</p>
+    <a id="open" class="btn btn-primary" href="grounds://invite">Open in Grounds</a>
+    <a id="store" class="btn btn-secondary hidden" href="#">Get Grounds on the App Store</a>
+    <p id="soon" class="fineprint">Grounds is coming soon to the App Store.</p>
+  </div>
 </main>
+
 <script>
   // Fill in once the app is live, e.g. "https://apps.apple.com/app/id1234567890".
   var APP_STORE_URL = "";

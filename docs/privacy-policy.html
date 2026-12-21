@@ -3,22 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Grounds — Privacy Policy</title>
-<style>
-  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
-         max-width: 720px; margin: 0 auto; padding: 40px 20px 80px; line-height: 1.6; color: #2a1a12; }
-  h1 { font-size: 1.8em; margin-bottom: 0.2em; }
-  h2 { font-size: 1.25em; margin-top: 2em; border-bottom: 1px solid #ddd; padding-bottom: 0.3em; }
-  .meta { color: #777; margin-bottom: 2em; }
-  code { background: #f4f0ec; padding: 0.1em 0.4em; border-radius: 4px; }
-  a { color: #a5622c; }
-  ul { padding-left: 1.4em; }
-</style>
+<title>Grounds · Privacy Policy</title>
+<meta name="theme-color" content="#F4EAD8">
+<link rel="icon" href="assets/grounds-pin.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="stylesheet" href="assets/site.css">
 </head>
 <body>
+<header class="site-header">
+  <div class="wrap">
+    <a class="wordmark" href="/"><img src="assets/grounds-pin.svg" alt="">grounds</a>
+    <nav><a href="privacy-policy.html">Privacy</a><a href="support.html">Support</a></nav>
+  </div>
+</header>
+<main class="doc">
 
 <h1>Privacy Policy for Grounds</h1>
-<p class="meta">Effective date: July 8, 2026</p>
+<p class="meta">Effective date: December 21, 2026</p>
 
 <p>Grounds ("we," "our," "the app") is a coffee shop discovery and social app. This policy explains what
 information the app accesses, how it's used, and who it's shared with.</p>
@@ -33,11 +34,10 @@ shops. We do not independently store or retain your location history — it is u
 search request and to verify check-ins, and is not logged by us.</p>
 
 <h3>Sign in with Apple</h3>
-<p>Grounds uses Sign in with Apple for authentication. Depending on what you choose to share, we receive
-your name and/or a private relay or real email address, plus an anonymous Apple user identifier. This
-information is stored <strong>locally on your device only</strong> (in the app's local storage) to keep you
-signed in and personalize your profile. Grounds does not have a backend server, so this information is not
-transmitted to us or stored anywhere outside your device.</p>
+<p>Grounds uses Sign in with Apple to create your account. We ask Apple only for your name; we don't request
+your email address. Apple also gives the app an anonymous user identifier, which Grounds uses to tell your
+check-ins, reviews and friends apart from everyone else's. Your name and that identifier are kept on your
+device to keep you signed in, and are also attached to the things you share (see below).</p>
 
 <h3>Purchases</h3>
 <p>Grounds Pro subscriptions are processed entirely by Apple through StoreKit. We never see or store your
@@ -45,11 +45,17 @@ payment card details. Apple's handling of payment information is governed by
 <a href="https://www.apple.com/legal/privacy/">Apple's Privacy Policy</a>.</p>
 
 <h3>Content You Create</h3>
-<p>Your profile details are stored locally on your device. Check-ins — including any photo you choose to
-attach and the shop you checked into — are stored in Apple's CloudKit, in a <strong>public database</strong>
-shared across all Grounds users, so the community can see recent check-ins and check-in counts per shop.
-This requires you to be signed into iCloud on your device; if you aren't, check-ins still count locally but
-won't be shared with the community. Reviews you write are currently stored locally on your device only.</p>
+<p>Grounds doesn't run its own servers. What you share is stored in Apple's CloudKit, in a
+<strong>public database</strong> that every Grounds user's app can read. That includes:</p>
+<ul>
+  <li><strong>Your profile</strong>: name, username and bio, so friends can find you by username.</li>
+  <li><strong>Check-ins</strong>: the shop, the time, and any photo you choose to attach.</li>
+  <li><strong>Reviews</strong>: your rating, what you wrote, what you had and any photos you add, shown with your name on the shop's page.</li>
+  <li><strong>Coffee Bar notes</strong>: what you reported about a shop's espresso machine, syrups and pour-over.</li>
+  <li><strong>Friends and battles</strong>: friend requests and challenges between you and other users.</li>
+</ul>
+<p>Sharing requires being signed in to iCloud on your device. Your profile photo, saved spots, lists and app
+icon choice stay on your device only.</p>
 
 <h2>Information We Do Not Collect</h2>
 <ul>
@@ -66,18 +72,20 @@ won't be shared with the community. Reviews you write are currently stored local
   <a href="https://policies.google.com/privacy">Google's Privacy Policy</a>.</li>
   <li><strong>Apple Maps / MapKit</strong> — fallback shop search and turn-by-turn directions.</li>
   <li><strong>Apple Sign in with Apple, StoreKit &amp; CloudKit</strong> — authentication, subscription
-  purchases, and community check-in storage. See
+  purchases, and storage for everything you share (see Content You Create). See
   <a href="https://www.apple.com/legal/privacy/">Apple's Privacy Policy</a>.</li>
 </ul>
 
-<h2>Data Retention &amp; Your Choices</h2>
+<h2>Deleting Your Data</h2>
 <ul>
-  <li>You can revoke location access at any time in iOS Settings → Privacy &amp; Security → Location Services.</li>
-  <li>You can revoke Grounds' access to your Apple ID at any time in Settings → [your name] → Sign in &amp;
-  Security → Sign in with Apple.</li>
-  <li>Deleting the app removes all locally stored data, including your profile and reviews. Check-ins
-  already shared to the community (including any attached photo) remain in CloudKit's public database, since
-  they're visible to other users; contact us (below) to request removal of specific check-ins.</li>
+  <li><strong>Delete your account in the app:</strong> Profile › Delete account. This permanently removes
+  your profile, check-ins and photos, reviews, Coffee Bar notes, friend requests and battles that you
+  created from CloudKit, and clears Grounds' data on your device.</li>
+  <li>Deleting the app alone does <em>not</em> remove what you've shared; use Delete account first.</li>
+  <li>You can stop using Sign in with Apple for Grounds in Settings › [your name] › Sign-In &amp; Security ›
+  Sign in with Apple.</li>
+  <li>You can turn off location access at any time in Settings › Privacy &amp; Security › Location Services.</li>
+  <li>To ask us to remove something specific, or to report another user's content, email us (below).</li>
 </ul>
 
 <h2>Children's Privacy</h2>
@@ -92,5 +100,16 @@ across devices). Material changes will be reflected by updating the effective da
 <p>Questions about this policy can be sent to
 <a href="mailto:victoria.swimmer1@gmail.com">victoria.swimmer1@gmail.com</a>.</p>
 
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <nav>
+      <a href="support.html">Support</a>
+      <a href="privacy-policy.html">Privacy</a>
+      <a href="terms.html">Terms</a>
+    </nav>
+    <span>© 2026 Grounds</span>
+  </div>
+</footer>
 </body>
 </html>

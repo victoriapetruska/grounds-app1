@@ -3,62 +3,93 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Grounds — find great indie coffee</title>
-<meta name="description" content="Grounds helps you find great indie coffee shops near you, keep your streak going, and compete with friends on the weekly Brew League.">
-<meta property="og:title" content="Grounds — find great indie coffee">
-<meta property="og:description" content="Find great indie coffee shops and compete with friends on the Brew League.">
-<style>
-  :root { --parchment:#F4EAD8; --kraft:#E4D4B8; --line:#CBB690; --tan:#B08D5F; --dark:#2B1B12; --red:#A63D2C; }
-  * { box-sizing: border-box; }
-  body { margin:0; min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center;
-         background:var(--parchment); color:var(--dark);
-         font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; padding:24px; }
-  .card { width:100%; max-width:420px; background:var(--kraft); border:1px solid var(--line);
-          border-radius:20px; padding:36px 24px 28px; text-align:center; }
-  .stamp { width:84px; height:84px; margin:0 auto 18px; border-radius:50%; border:3px solid var(--red);
-           display:flex; align-items:center; justify-content:center; font-size:38px; }
-  .brand { font-family:Georgia, "Times New Roman", serif; font-weight:700; font-size:15px;
-           letter-spacing:.12em; text-transform:uppercase; color:var(--tan); margin:0 0 6px; }
-  h1 { font-family:Georgia, "Times New Roman", serif; font-size:28px; line-height:1.2; margin:0 0 10px; }
-  p { color:var(--tan); font-size:15px; line-height:1.5; margin:0 0 22px; }
-  ul { list-style:none; padding:0; margin:0 0 24px; text-align:left; }
-  li { padding:10px 0; border-top:1px solid var(--line); font-size:15px; }
-  li:last-child { border-bottom:1px solid var(--line); }
-  .btn { display:block; width:100%; padding:15px; border-radius:14px; font-size:16px; font-weight:600;
-         text-decoration:none; background:var(--red); color:var(--parchment); }
-  .note { font-size:13px; margin:14px 0 0; }
-  footer { margin-top:20px; font-size:13px; }
-  footer a { color:var(--tan); margin:0 8px; }
-  .hidden { display:none; }
-</style>
+<title>Grounds · Find great coffee</title>
+<meta name="description" content="Grounds maps the independent coffee shops near you. Check in to collect stamps, read reviews from people who were actually there, and see which friend finds the most new places each week.">
+<meta name="theme-color" content="#F4EAD8">
+<meta property="og:title" content="Grounds · Find great coffee">
+<meta property="og:description" content="Independent coffee shops near you, a stamp for every new spot, and a weekly race with friends.">
+<meta property="og:image" content="https://joingrounds.app/assets/app-icon.png">
+<link rel="icon" href="assets/grounds-pin.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="stylesheet" href="assets/site.css">
 </head>
 <body>
-<main class="card">
-  <div class="stamp" aria-hidden="true">☕</div>
-  <div class="brand">Grounds</div>
-  <h1>Find great indie coffee</h1>
-  <p>Discover small, local coffee shops near you. No big chains.</p>
-  <ul>
-    <li>☕ Real ratings and photos from Google</li>
-    <li>🔧 See the espresso machine and house-made syrups</li>
-    <li>🔥 Keep your coffee streak going</li>
-    <li>🏆 Compete with friends on the weekly Brew League</li>
-  </ul>
-  <a id="store" class="btn hidden" href="#">Get Grounds on the App Store</a>
-  <p id="soon" class="note">Coming soon to the App Store.</p>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="wordmark" href="/"><img src="assets/grounds-pin.svg" alt="">grounds</a>
+    <nav><a href="privacy-policy.html">Privacy</a><a href="support.html">Support</a></nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <div>
+        <h1>Find great coffee.</h1>
+        <p class="lede">Grounds maps the independent coffee shops around you. No chains, no ads in the list. Just the places worth walking to.</p>
+        <!-- Once the app is live, set APP_STORE_URL below and swap this for Apple's
+             official "Download on the App Store" badge (developer.apple.com/app-store/marketing/guidelines). -->
+        <a id="store" class="store" aria-disabled="true">Coming soon to the App Store</a>
+        <p class="fineprint">For iPhone.</p>
+      </div>
+      <div class="phone">
+        <img src="assets/screen-map.jpg" width="552" height="1200"
+             alt="The Grounds map of lower Manhattan, dotted with red bean-shaped pins for independent coffee shops, with a list of 50 shops nearby below.">
+      </div>
+    </div>
+  </section>
+
+  <section class="features" aria-label="What Grounds does">
+    <div class="wrap">
+      <div class="feature">
+        <div class="stamp" aria-hidden="true">I</div>
+        <h2>Independent only</h2>
+        <p>Chains are filtered out, so every pin on the map is a local shop.</p>
+      </div>
+      <div class="feature">
+        <div class="stamp" aria-hidden="true">S</div>
+        <h2>A stamp for every new spot</h2>
+        <p>Check in when you're there and the shop goes on your stamp card. Your card is your coffee map of the city.</p>
+      </div>
+      <div class="feature">
+        <div class="stamp" aria-hidden="true">W</div>
+        <h2>A weekly race</h2>
+        <p>See which friend visits the most new shops this week. The board resets every week, so anyone can win.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="showcase">
+    <div class="wrap">
+      <h2>Reviews from people who were actually there.</h2>
+      <div>
+        <p>You can only review a shop on Grounds after you've checked in at it, so every review comes from a real visit.</p>
+        <p>Visitors also note what's behind the counter: the espresso machine, whether the syrups are made in-house, and if there's pour-over.</p>
+      </div>
+    </div>
+  </section>
 </main>
-<footer>
-  <a href="support.html">Support</a>
-  <a href="privacy-policy.html">Privacy</a>
-  <a href="terms.html">Terms</a>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <nav>
+      <a href="support.html">Support</a>
+      <a href="privacy-policy.html">Privacy</a>
+      <a href="terms.html">Terms</a>
+    </nav>
+    <span>Shop ratings and photos come from Google Maps. © 2026 Grounds</span>
+  </div>
 </footer>
+
 <script>
   // Fill in once the app is live, e.g. "https://apps.apple.com/app/id1234567890".
   var APP_STORE_URL = "";
   if (APP_STORE_URL) {
     var s = document.getElementById("store");
-    s.href = APP_STORE_URL; s.classList.remove("hidden");
-    document.getElementById("soon").classList.add("hidden");
+    s.href = APP_STORE_URL;
+    s.removeAttribute("aria-disabled");
+    s.textContent = "Download on the App Store";
   }
 </script>
 </body>
