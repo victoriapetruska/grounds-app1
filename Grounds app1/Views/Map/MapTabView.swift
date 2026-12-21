@@ -52,7 +52,8 @@ struct MapTabView: View {
                 // of a drag (an old workaround) made every pin blink out and rebuilt the
                 // whole map on the first frame of the pull, which was its own hitch.
                 ForEach(vm.filteredShops) { shop in
-                    Annotation(shop.name, coordinate: shop.coordinate) {
+                    // Anchored at the bottom so the pin's tip sits on the shop.
+                    Annotation(shop.name, coordinate: shop.coordinate, anchor: .bottom) {
                         ShopPin(shop: shop, isSelected: vm.selectedShop?.id == shop.id)
                             .onTapGesture {
                                 withAnimation(.spring(response: 0.35)) {
@@ -350,67 +351,109 @@ struct ShopPin: View {
     let shop: CoffeeShop
     let isSelected: Bool
 
-    private var diameter: CGFloat { isSelected ? 58 : 40 }
-    private var innerDiameter: CGFloat { diameter - 6 }
+    /// The Grounds logo pin. No Google photo per pin, which saves a billed
+    /// request for every shop on the map.
+    private var height: CGFloat { isSelected ? 54 : 38 }
+
+    var body: some View {
+        GroundsPinMark(selected: isSelected)
+            .frame(width: height * GroundsPinShape.aspect, height: height)
+            .animation(.spring(response: 0.3), value: isSelected)
+    }
+}
+
+/// The logo from grounds-pin-bean.svg (viewBox 14 8 72 106): a red teardrop pin
+/// with a cream coffee-bean crease, redrawn as vector paths.
+struct GroundsPinMark: View {
+    var selected = false
 
     var body: some View {
         ZStack {
-            // blur() is one of the most GPU-expensive SwiftUI effects, and with
-            // 20-25 pins on screen at once (each hosted as its own layer by MapKit)
-            // that's 20-25 continuously-live blur passes competing for the same frame
-            // budget as any other on-screen animation — including the nearby panel's
-            // drag. A flat, unblurred shadow circle is dramatically cheaper and reads
-            // almost identically at this size.
-            Circle()
-                .fill(.black.opacity(0.14))
-                .frame(width: diameter, height: diameter)
-                .offset(y: 2)
-
-            Circle()
-                .fill(G.kraft)
-                .frame(width: diameter, height: diameter)
-
-            if let urlString = shop.photos.first, let url = URL(string: urlString) {
-                AsyncImage(url: url) { phase in
-                    if case .success(let img) = phase {
-                        img.resizable().scaledToFill()
-                    } else {
-                        placeholderIcon
-                    }
-                }
-                .frame(width: innerDiameter, height: innerDiameter)
-                .clipShape(Circle())
-            } else {
-                placeholderIcon
-            }
-
-            // Selected pin borrows the stamp's double-ring — ties the map back to
-            // the same signature mark used for check-ins, not just a plain highlight.
-            if isSelected {
-                Circle()
-                    .stroke(G.stampRed, lineWidth: 3)
-                    .frame(width: diameter, height: diameter)
-                Circle()
-                    .stroke(G.stampRed.opacity(0.35), lineWidth: 1)
-                    .frame(width: diameter - 9, height: diameter - 9)
-            } else {
-                Circle()
-                    .stroke(G.parchment, lineWidth: 2)
-                    .frame(width: diameter, height: diameter)
-            }
+            // Flat offset shadow; cheaper than a blur with dozens of pins on screen.
+            GroundsPinShape()
+                .fill(.black.opacity(0.18))
+                .offset(y: 1.5)
+            GroundsPinShape()
+                .fill(Color(hex: "B4432F"))
+            GroundsPinShape()
+                .stroke(selected ? G.darkRoast : G.parchment, lineWidth: selected ? 2 : 1.2)
+            GroundsPinBean()
+                .fill(Color(hex: "F6EEE1"))
         }
-        .frame(width: diameter, height: diameter)
-        .animation(.spring(response: 0.3), value: isSelected)
     }
+}
 
-    private var placeholderIcon: some View {
-        ZStack {
-            Circle().fill(G.darkRoast)
-            Image(systemName: "cup.and.saucer.fill")
-                .font(.system(size: isSelected ? 20 : 14, weight: .semibold))
-                .foregroundStyle(G.parchment)
+struct GroundsPinShape: Shape {
+    static let aspect: CGFloat = 72.0 / 106.0
+
+    func path(in rect: CGRect) -> Path {
+        let sx = rect.width / 72, sy = rect.height / 106
+        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: rect.minX + (x - 14) * sx, y: rect.minY + (y - 8) * sy)
         }
-        .frame(width: innerDiameter, height: innerDiameter)
+        var p = Path()
+        p.move(to: pt(50, 114))
+        p.addCurve(to: pt(14, 44), control1: pt(38, 98), control2: pt(14, 70))
+        // Top half-circle: radius 36 around (50, 44), from the left edge over the top.
+        p.addArc(center: pt(50, 44), radius: 36 * sx,
+                 startAngle: .degrees(180), endAngle: .degrees(360), clockwise: false)
+        p.addCurve(to: pt(50, 114), control1: pt(86, 70), control2: pt(62, 98))
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// The cream bean crease from grounds-pin-bean.svg, as a filled shape.
+struct GroundsPinBean: Shape {
+    func path(in rect: CGRect) -> Path {
+        let sx = rect.width / 72, sy = rect.height / 106
+        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: rect.minX + (x - 14) * sx, y: rect.minY + (y - 8) * sy)
+        }
+        var p = Path()
+        p.move(to: pt(52, 14))
+        p.addCurve(to: pt(47.29, 17.05), control1: pt(51.22, 14.51), control2: pt(48.7, 15.88))
+        p.addCurve(to: pt(43.54, 21.02), control1: pt(45.88, 18.22), control2: pt(44.65, 19.6))
+        p.addCurve(to: pt(40.65, 25.56), control1: pt(42.43, 22.44), control2: pt(41.46, 23.98))
+        p.addCurve(to: pt(38.65, 30.53), control1: pt(39.83, 27.15), control2: pt(39.16, 28.83))
+        p.addCurve(to: pt(37.6, 35.76), control1: pt(38.15, 32.23), control2: pt(37.79, 34))
+        p.addCurve(to: pt(37.51, 41.1), control1: pt(37.41, 37.52), control2: pt(37.37, 39.33))
+        p.addCurve(to: pt(38.39, 46.4), control1: pt(37.64, 42.88), control2: pt(37.93, 44.67))
+        p.addCurve(to: pt(40.26, 51.5), control1: pt(38.85, 48.14), control2: pt(39.48, 49.86))
+        p.addCurve(to: pt(43.11, 56.22), control1: pt(41.05, 53.13), control2: pt(42, 54.74))
+        p.addCurve(to: pt(46.89, 60.39), control1: pt(44.21, 57.7), control2: pt(45.81, 59.21))
+        p.addCurve(to: pt(49.63, 63.29), control1: pt(47.98, 61.57), control2: pt(48.8, 62.27))
+        p.addCurve(to: pt(51.85, 66.54), control1: pt(50.45, 64.32), control2: pt(51.19, 65.4))
+        p.addCurve(to: pt(53.55, 70.1), control1: pt(52.5, 67.67), control2: pt(53.07, 68.87))
+        p.addCurve(to: pt(54.72, 73.94), control1: pt(54.03, 71.33), control2: pt(54.42, 72.62))
+        p.addCurve(to: pt(55.31, 78.02), control1: pt(55.01, 75.26), control2: pt(55.22, 76.63))
+        p.addCurve(to: pt(55.29, 82.27), control1: pt(55.41, 79.4), control2: pt(55.41, 80.83))
+        p.addCurve(to: pt(54.59, 86.64), control1: pt(55.17, 83.7), control2: pt(54.95, 85.17))
+        p.addCurve(to: pt(53.17, 91.06), control1: pt(54.24, 88.1), control2: pt(53.78, 89.59))
+        p.addCurve(to: pt(50.95, 95.48), control1: pt(52.56, 92.54), control2: pt(51.81, 93.99))
+        p.addCurve(to: pt(48, 100), control1: pt(50.09, 96.97), control2: pt(48.49, 99.25))
+        p.addCurve(to: pt(52.61, 96.87), control1: pt(48.77, 99.48), control2: pt(51.23, 98.06))
+        p.addCurve(to: pt(56.3, 92.89), control1: pt(54, 95.69), control2: pt(55.21, 94.31))
+        p.addCurve(to: pt(59.15, 88.36), control1: pt(57.39, 91.47), control2: pt(58.35, 89.94))
+        p.addCurve(to: pt(61.13, 83.43), control1: pt(59.96, 86.78), control2: pt(60.62, 85.12))
+        p.addCurve(to: pt(62.19, 78.23), control1: pt(61.63, 81.74), control2: pt(61.99, 79.99))
+        p.addCurve(to: pt(62.31, 72.92), control1: pt(62.39, 76.48), control2: pt(62.43, 74.69))
+        p.addCurve(to: pt(61.46, 67.64), control1: pt(62.19, 71.16), control2: pt(61.91, 69.37))
+        p.addCurve(to: pt(59.64, 62.55), control1: pt(61.02, 65.91), control2: pt(60.41, 64.19))
+        p.addCurve(to: pt(56.85, 57.82), control1: pt(58.87, 60.91), control2: pt(57.94, 59.31))
+        p.addCurve(to: pt(53.11, 53.61), control1: pt(55.76, 56.33), control2: pt(54.18, 54.8))
+        p.addCurve(to: pt(50.41, 50.68), control1: pt(52.04, 52.42), control2: pt(51.23, 51.71))
+        p.addCurve(to: pt(48.25, 47.41), control1: pt(49.6, 49.64), control2: pt(48.88, 48.55))
+        p.addCurve(to: pt(46.6, 43.85), control1: pt(47.61, 46.28), control2: pt(47.06, 45.09))
+        p.addCurve(to: pt(45.47, 40.03), control1: pt(46.13, 42.62), control2: pt(45.75, 41.34))
+        p.addCurve(to: pt(44.9, 35.99), control1: pt(45.19, 38.72), control2: pt(44.99, 37.37))
+        p.addCurve(to: pt(44.93, 31.78), control1: pt(44.81, 34.61), control2: pt(44.81, 33.2))
+        p.addCurve(to: pt(45.61, 27.44), control1: pt(45.05, 30.35), control2: pt(45.26, 28.9))
+        p.addCurve(to: pt(46.99, 23.03), control1: pt(45.95, 25.98), control2: pt(46.4, 24.51))
+        p.addCurve(to: pt(49.14, 18.6), control1: pt(47.58, 21.56), control2: pt(48.31, 20.1))
+        p.addCurve(to: pt(52, 14), control1: pt(49.98, 17.09), control2: pt(51.52, 14.77))
+        p.closeSubpath()
+        return p
     }
 }
 
