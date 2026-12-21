@@ -12,6 +12,9 @@ extension EnvironmentValues {
         get { self[TabBarHeightKey.self] }
         set { self[TabBarHeightKey.self] = newValue }
     }
+    /// Switches the main tab (0 Explore, 1 Social, 2 Profile), e.g. from an empty
+    /// state's "Find coffee nearby" button.
+    @Entry var selectTab: (Int) -> Void = { _ in }
 }
 
 struct ContentView: View {
@@ -43,6 +46,9 @@ struct ContentView: View {
                 }
             }
             .environment(\.tabBarHeight, tabBarHeight)
+            .environment(\.selectTab, { i in
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { selectedTab = i }
+            })
 
             // ── Custom tab bar ───────────────────────────────────────────────
             GroundsTabBar(selectedTab: $selectedTab)

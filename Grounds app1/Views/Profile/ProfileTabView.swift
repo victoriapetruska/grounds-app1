@@ -19,8 +19,21 @@ struct ProfileTabView: View {
     @StateObject private var loc = LocationService()
     @State private var openSavedShop: CoffeeShop?
     @Environment(\.tabBarHeight) private var tabBarClearance
+    @Environment(\.selectTab) private var selectTab
+
+    /// Nothing to show yet: one welcome card replaces three empty sections.
+    private var isBrandNew: Bool {
+        !isLoadingActivity && myCheckIns.isEmpty && favorites.favorites.isEmpty
+    }
 
     var user: User { auth.currentUser }
+
+    private var appVersion: String {
+        let info = Bundle.main.infoDictionary
+        let v = info?["CFBundleShortVersionString"] as? String ?? "1.0"
+        let b = info?["CFBundleVersion"] as? String ?? "1"
+        return "Grounds \(v) (\(b))"
+    }
 
     /// Distinct visited shops, most-recent-first, deduped by shopID — this is what
     /// becomes the stamp card. Real data only: no shop appears here without an
@@ -112,9 +125,11 @@ struct ProfileTabView: View {
                                         .foregroundStyle(G.darkRoast)
                                     if user.isPremium { PaperProBadge() }
                                 }
-                                Text("@\(user.username)")
-                                    .font(G.mono(13))
-                                    .foregroundStyle(G.lightRoast)
+                                if !user.username.isEmpty {
+                                    Text("@\(user.username)")
+                                        .font(G.mono(13))
+                                        .foregroundStyle(G.lightRoast)
+                                }
                                 if social.isFoundingMember {
                                     FoundingMemberBadge().padding(.top, 2)
                                 }
@@ -157,33 +172,60 @@ struct ProfileTabView: View {
                         }
                         .padding(.top, 16)
 
-                        // ── Recent activity ──────────────────────────────────────
-                        VStack(alignment: .leading, spacing: 10) {
-                            PaperSectionHeader("Recent activity")
+                        if isBrandNew {
+                            ProfileWelcomeCard { selectTab(0) }
+                                .padding(.horizontal, 20)
+                        }
 
-                            if isLoadingActivity && myCheckIns.isEmpty {
+                        // ── Recent activity ──────────────────────────────────────
+                        if isLoadingActivity && myCheckIns.isEmpty {
+                            VStack(alignment: .leading, spacing: 10) {
+                                PaperSectionHeader("Recent activity")
                                 VStack(spacing: 8) {
                                     ForEach(0..<3, id: \.self) { _ in SkeletonRow(thumbnail: 44, lines: 2) }
                                 }
-                            } else if myCheckIns.isEmpty {
-                                PaperEmptyRow(text: "No check-ins yet — visit a shop and check in to start your activity feed.")
-                            } else {
+                            }
+                            .padding(.horizontal, 20)
+                        } else if !myCheckIns.isEmpty {
+                            VStack(alignment: .leading, spacing: 10) {
+                                PaperSectionHeader("Recent activity")
                                 VStack(spacing: 8) {
                                     ForEach(myCheckIns.prefix(6)) { checkIn in
                                         ActivityRow(checkIn: checkIn)
                                     }
                                 }
                             }
+                            .padding(.horizontal, 20)
                         }
-                        .padding(.horizontal, 20)
+
+                        // ── Stamp card ────────────────────────────────────────────
+                        if !visitedShops.isEmpty {
+                            VStack(alignment: .leading, spacing: 10) {
+                                PaperSectionHeader("Stamp card",
+                                                   subtitle: visitedShops.count == 1 ? "1 shop" : "\(visitedShops.count) shops")
+                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 64), spacing: 14)], spacing: 16) {
+                                    ForEach(visitedShops, id: \.shopID) { shop in
+                                        VStack(spacing: 6) {
+                                            StampMark(
+                                                symbol: String(shop.shopName.prefix(1)).uppercased(),
+                                                // Stable per shop, so stamps don't re-tilt on every redraw.
+                                                rotation: Double(abs(shop.shopID.hashValue) % 25) - 12
+                                            )
+                                            Text(shop.shopName)
+                                                .font(G.sans(11))
+                                                .foregroundStyle(G.lightRoast)
+                                                .lineLimit(1)
+                                        }
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, 20)
+                        }
 
                         // ── Saved spots ───────────────────────────────────────────
-                        VStack(alignment: .leading, spacing: 10) {
-                            PaperSectionHeader("Saved spots", subtitle: "\(favorites.favorites.count) saved")
-
-                            if favorites.favorites.isEmpty {
-                                PaperEmptyRow(text: "Tap the heart on a shop's page to save it here.")
-                            } else {
+                        if !favorites.favorites.isEmpty {
+                            VStack(alignment: .leading, spacing: 10) {
+                                PaperSectionHeader("Saved spots", subtitle: "\(favorites.favorites.count) saved")
                                 VStack(spacing: 8) {
                                     ForEach(favorites.favorites) { shop in
                                         SavedSpotRow(shop: shop) {
@@ -198,33 +240,8 @@ struct ProfileTabView: View {
                                     }
                                 }
                             }
+                            .padding(.horizontal, 20)
                         }
-                        .padding(.horizontal, 20)
-
-                        // ── Stamp card ────────────────────────────────────────────
-                        VStack(alignment: .leading, spacing: 10) {
-                            PaperSectionHeader("Stamp card", subtitle: "\(visitedShops.count) shops")
-
-                            if visitedShops.isEmpty {
-                                PaperEmptyRow(text: "Your first check-in earns your first stamp.")
-                            } else {
-                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 64), spacing: 14)], spacing: 16) {
-                                    ForEach(visitedShops, id: \.shopID) { shop in
-                                        VStack(spacing: 6) {
-                                            StampMark(
-                                                symbol: String(shop.shopName.prefix(1)).uppercased(),
-                                                rotation: Double.random(in: -12...12)
-                                            )
-                                            Text(shop.shopName)
-                                                .font(G.mono(9))
-                                                .foregroundStyle(G.lightRoast)
-                                                .lineLimit(1)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        .padding(.horizontal, 20)
 
                         // ── Pro upsell ────────────────────────────────────────────
                         if !user.isPremium {
@@ -232,26 +249,35 @@ struct ProfileTabView: View {
                                 .padding(.horizontal, 20)
                         }
 
-                        // ── Settings ──────────────────────────────────────────────
-                        VStack(spacing: 0) {
-                            PaperSettingsRow(icon: "bell.fill", label: "Notifications")
-                            PaperSettingsRow(icon: "lock.fill", label: "Privacy")
-                            PaperSettingsRow(icon: "questionmark.circle.fill", label: "Help & Feedback")
+                        // ── Settings: every row does something real ──────────────
+                        VStack(spacing: 1) {
+                            PaperLinkRow(icon: "questionmark.circle.fill", label: "Help & feedback",
+                                         url: "https://joingrounds.app/support.html")
+                            PaperLinkRow(icon: "hand.raised.fill", label: "Privacy policy",
+                                         url: "https://joingrounds.app/privacy-policy.html")
+                            PaperLinkRow(icon: "doc.text.fill", label: "Terms of use",
+                                         url: "https://joingrounds.app/terms.html")
                             Button {
                                 auth.signOut()
                             } label: {
-                                HStack {
+                                HStack(spacing: 12) {
                                     Image(systemName: "rectangle.portrait.and.arrow.right")
-                                        .foregroundStyle(G.stampRed)
-                                    Text("Sign Out").font(G.sans(15)).foregroundStyle(G.stampRed)
+                                        .foregroundStyle(G.stampRed).frame(width: 22)
+                                    Text("Sign out").font(G.sans(15)).foregroundStyle(G.stampRed)
                                     Spacer()
                                 }
                                 .padding(16)
                                 .background(G.kraft)
                             }
+                            .buttonStyle(.pressable)
                         }
+                        .background(G.parchment)
                         .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
                         .padding(.horizontal, 20)
+
+                        Text(appVersion)
+                            .font(G.sans(12))
+                            .foregroundStyle(G.lightRoast)
 
                         Color.clear.frame(height: 80)
                     }
@@ -413,18 +439,49 @@ struct SavedSpotRow: View {
     }
 }
 
-struct PaperSettingsRow: View {
+/// A settings row that opens a real page, never a dead end.
+struct PaperLinkRow: View {
     let icon: String
     let label: String
+    let url: String
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon).foregroundStyle(G.stampRed).frame(width: 22)
-            Text(label).font(G.sans(15)).foregroundStyle(G.darkRoast)
-            Spacer()
-            Image(systemName: "chevron.right").font(.system(size: 12)).foregroundStyle(G.lightRoast)
+        Link(destination: URL(string: url)!) {
+            HStack(spacing: 12) {
+                Image(systemName: icon).foregroundStyle(G.stampRed).frame(width: 22)
+                Text(label).font(G.sans(15)).foregroundStyle(G.darkRoast)
+                Spacer()
+                Image(systemName: "arrow.up.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(G.lightRoast)
+            }
+            .padding(16)
+            .background(G.kraft)
         }
-        .padding(16)
+        .buttonStyle(.pressable)
+    }
+}
+
+/// First-run Profile: one friendly card with a next step, instead of stacked empty boxes.
+struct ProfileWelcomeCard: View {
+    let onFindCoffee: () -> Void
+    var body: some View {
+        VStack(spacing: 14) {
+            StampMark(symbol: "cup.and.saucer.fill", isSymbolName: true, size: 64)
+                .opacity(0.85)
+            VStack(spacing: 6) {
+                Text("Your stamp card starts here")
+                    .font(G.serif(20, weight: .semibold))
+                    .foregroundStyle(G.darkRoast)
+                Text("Check in at an indie coffee shop to earn your first stamp. Tap the heart on any shop to save it for later.")
+                    .font(G.sans(15))
+                    .foregroundStyle(G.lightRoast)
+                    .multilineTextAlignment(.center)
+            }
+            GButton("Find coffee nearby", icon: "map.fill", action: onFindCoffee)
+                .padding(.top, 4)
+        }
+        .padding(G.Space.xl)
+        .frame(maxWidth: .infinity)
         .background(G.kraft)
+        .clipShape(RoundedRectangle(cornerRadius: G.Radius.large))
     }
 }
 

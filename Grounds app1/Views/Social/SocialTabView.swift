@@ -37,15 +37,10 @@ struct SocialTabView: View {
                 .padding(.top, 16)
                 .padding(.bottom, 14)
 
-                // ── Tab Switcher ──────────────────────────────────────────────
-                HStack(spacing: 6) {
-                    SocialTabButton(title: "League",   icon: "trophy.fill",   isSelected: tab == 0) { tab = 0 }
-                    SocialTabButton(title: "Battles",  icon: "bolt.fill",     isSelected: tab == 1) { tab = 1 }
-                    SocialTabButton(title: "Friends",  icon: "person.2.fill", isSelected: tab == 2) { tab = 2 }
-                    SocialTabButton(title: "Activity", icon: "bell.fill",     isSelected: tab == 3) { tab = 3 }
-                }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 8)
+                // ── Section switcher ──────────────────────────────────────────
+                SocialSegmentedControl(titles: ["Rankings", "Battles", "Friends"], selection: $tab)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 10)
                 .background(G.parchment)
                 .sensoryFeedback(.selection, trigger: tab)
 
@@ -54,8 +49,7 @@ struct SocialTabView: View {
                     switch tab {
                     case 0: BrewLeagueView()
                     case 1: BattlesView()
-                    case 2: FriendsSection()
-                    default: ActivitySection()
+                    default: FriendsSection()
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -68,28 +62,38 @@ struct SocialTabView: View {
 
 // MARK: - Tab Button
 
-struct SocialTabButton: View {
-    let title: String
-    let icon: String
-    let isSelected: Bool
-    let action: () -> Void
+/// Slim text segments with a sliding highlight, in place of four icon tiles.
+struct SocialSegmentedControl: View {
+    let titles: [String]
+    @Binding var selection: Int
+    @Namespace private var pill
 
     var body: some View {
-        Button(action: action) {
-            VStack(spacing: 4) {
-                Image(systemName: icon)
-                    .font(.system(size: 14, weight: isSelected ? .bold : .regular))
-                    .foregroundStyle(isSelected ? G.parchment : G.lightRoast)
-                Text(title)
-                    .font(G.sans(10, weight: .medium))
-                    .foregroundStyle(isSelected ? G.parchment : G.lightRoast)
+        HStack(spacing: 0) {
+            ForEach(titles.indices, id: \.self) { i in
+                Button {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { selection = i }
+                } label: {
+                    Text(titles[i])
+                        .font(G.sans(15, weight: selection == i ? .semibold : .regular))
+                        .foregroundStyle(selection == i ? G.parchment : G.darkRoast.opacity(0.7))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .background {
+                            if selection == i {
+                                Capsule().fill(G.darkRoast)
+                                    .matchedGeometryEffect(id: "pill", in: pill)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selection == i ? .isSelected : [])
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 9)
-            .background(isSelected ? G.stampRed : G.kraft)
-            .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
         }
-        .buttonStyle(.pressable)
+        .padding(4)
+        .background(G.kraft)
+        .clipShape(Capsule())
     }
 }
 
@@ -121,12 +125,16 @@ struct FriendsSection: View {
                 }
 
                 if social.friends.isEmpty {
-                    VStack(spacing: 8) {
-                        Image(systemName: "person.2").font(.system(size: 30)).foregroundStyle(G.lightRoast)
-                        Text("No friends yet").font(G.sans(14)).foregroundStyle(G.lightRoast)
-                        Text("Tap the + above to find people on Grounds").font(G.sans(11)).foregroundStyle(G.lightRoast.opacity(0.75))
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("No friends yet")
+                            .font(G.serif(20, weight: .semibold)).foregroundStyle(G.darkRoast)
+                        Text(social.isFoundingMember
+                             ? "Tap the person icon at the top to find people by username."
+                             : "Send an invite link above, or tap the person icon at the top to find people by username.")
+                            .font(G.sans(15)).foregroundStyle(G.lightRoast)
                     }
-                    .frame(maxWidth: .infinity).padding(.top, 40)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 8)
                 } else {
                     ForEach(social.friends) { friend in
                         FriendRow(profile: friend, entry: community.leaderboard.first(where: { $0.id == friend.id }))
@@ -231,65 +239,39 @@ struct FriendRow: View {
 
 // MARK: - Activity Tab
 
-struct ActivitySection: View {
-    @EnvironmentObject var community: CommunityService
-
+/// One "Sam checked in at Devoción" line, used in the League's recent check-ins.
+struct CommunityCheckInRow: View {
+    let checkIn: CommunityCheckIn
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(spacing: 8) {
-                if community.isLoading && community.recentCheckIns.isEmpty {
-                    ForEach(0..<4, id: \.self) { _ in SkeletonRow(thumbnail: 44, lines: 2) }
-                } else if community.recentCheckIns.isEmpty {
-                    VStack(spacing: 8) {
-                        Image(systemName: "cup.and.saucer.fill")
-                            .font(.system(size: 30)).foregroundStyle(G.lightRoast)
-                        Text("No check-ins yet")
-                            .font(G.sans(14)).foregroundStyle(G.lightRoast)
-                        Text("Be the first to check in and share a photo")
-                            .font(G.sans(11)).foregroundStyle(G.lightRoast.opacity(0.75))
-                    }
-                    .frame(maxWidth: .infinity).padding(.top, 60)
-                } else {
-                    ForEach(community.recentCheckIns) { checkIn in
-                        HStack(spacing: 12) {
-                            if let url = checkIn.photoURL {
-                                AsyncImage(url: url) { phase in
-                                    if case .success(let img) = phase {
-                                        img.resizable().scaledToFill()
-                                    } else {
-                                        Circle().fill(G.kraftLine)
-                                    }
-                                }
-                                .frame(width: 42, height: 42)
-                                .clipShape(Circle())
-                            } else {
-                                ZStack {
-                                    Circle().fill(G.kraftLine).frame(width: 42, height: 42)
-                                    Image(systemName: "mappin.circle.fill").font(.system(size: 16)).foregroundStyle(G.stampRed)
-                                }
-                            }
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("\(checkIn.userName) checked in at \(checkIn.shopName)")
-                                    .font(G.sans(13)).foregroundStyle(G.darkRoast).lineLimit(2)
-                                if let caption = checkIn.caption, !caption.isEmpty {
-                                    Text(caption)
-                                        .font(G.sans(10)).foregroundStyle(G.lightRoast)
-                                }
-                            }
-                            Spacer()
-                            Text(checkIn.timestamp.formatted(.relative(presentation: .named)))
-                                .font(G.mono(10)).foregroundStyle(G.lightRoast)
-                        }
-                        .padding(12)
-                        .background(G.kraft)
-                        .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
+        HStack(spacing: 12) {
+            if let url = checkIn.photoURL {
+                AsyncImage(url: url) { phase in
+                    if case .success(let img) = phase {
+                        img.resizable().scaledToFill()
+                    } else {
+                        Circle().fill(G.kraftLine)
                     }
                 }
+                .frame(width: 42, height: 42)
+                .clipShape(Circle())
+            } else {
+                AvatarView(name: checkIn.userName, size: 42)
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 100)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("\(Text(checkIn.userName).fontWeight(.semibold)) checked in at \(Text(checkIn.shopName).fontWeight(.semibold))")
+                    .font(G.sans(13)).foregroundStyle(G.darkRoast).lineLimit(2)
+                if let caption = checkIn.caption, !caption.isEmpty {
+                    Text(caption)
+                        .font(G.sans(12)).foregroundStyle(G.lightRoast).lineLimit(2)
+                }
+            }
+            Spacer(minLength: 8)
+            Text(checkIn.timestamp.formatted(.relative(presentation: .named)))
+                .font(G.sans(12)).foregroundStyle(G.lightRoast)
         }
-        .task { await community.fetchRecentCheckIns() }
+        .padding(12)
+        .background(G.kraft)
+        .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
     }
 }
 

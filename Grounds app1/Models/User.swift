@@ -47,28 +47,23 @@ struct User: Identifiable, Codable {
         }
     }
 
-    static let placeholder = User(
+    /// Who the app shows before sign-in finishes. Deliberately empty: no invented
+    /// name, history or stats, so nothing on screen is ever fake.
+    static let guest = User(
         id: "me",
-        name: "Victoria",
-        username: "victoria.coffee",
-        bio: "Chasing the perfect espresso ☕",
+        name: "Coffee lover",
+        username: "",
+        bio: "",
         avatarURL: nil,
-        visitedShopIDs: ["1","2","3","4","5"],
-        checkInCount: 23,
-        reviewCount: 8,
-        friendIDs: ["u2","u3","u4"],
-        badges: [Badge.all[0], Badge.all[1]],
+        visitedShopIDs: [],
+        checkInCount: 0,
+        reviewCount: 0,
+        friendIDs: [],
+        badges: [],
         isPremium: false,
-        joinDate: Calendar.current.date(byAdding: .month, value: -3, to: Date())!,
-        favoriteShopIDs: ["1","3"],
-        homeCity: "New York, NY",
-        currentStreak: 5,
-        longestStreak: 12,
-        weeklyShopsVisited: 4,
-        weeklyPhotos: 3,
-        totalPhotos: 19,
-        smallBizVisits: 18,
-        lastCheckInDate: Date()
+        joinDate: Date(),
+        favoriteShopIDs: [],
+        homeCity: ""
     )
 }
 

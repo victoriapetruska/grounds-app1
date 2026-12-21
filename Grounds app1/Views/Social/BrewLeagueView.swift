@@ -45,6 +45,9 @@ struct BrewLeagueView: View {
         (mostVisitsRanked.firstIndex(where: { $0.id == me.id }) ?? mostVisitsRanked.count) + 1
     }
 
+    /// Nobody else on the board yet.
+    var isSolo: Bool { allEntries.count <= 1 }
+
     var recentPhotos: [CommunityCheckIn] {
         community.recentCheckIns.filter { $0.photoURL != nil }.prefix(4).map { $0 }
     }
@@ -59,59 +62,84 @@ struct BrewLeagueView: View {
                     YourLeagueCard(entry: me, rank: myRank, resetCountdown: resetCountdown)
                         .padding(.horizontal, 16)
 
-                    // ── This week ────────────────────────────────────────────────
-                    VStack(alignment: .leading, spacing: 10) {
-                        PaperSectionHeader("This week", subtitle: "shops visited")
-                            .padding(.horizontal, 20)
-                        VStack(spacing: 8) {
-                            ForEach(Array(weeklyRanked.prefix(6).enumerated()), id: \.offset) { i, entry in
-                                LeagueRow(rank: i + 1, entry: entry, isCurrentUser: entry.id == me.id,
-                                          metric: entry.weeklyShopsVisited, metricLabel: "shops")
-                            }
+                    if isSolo {
+                        // A board with only you on it isn't a competition — say so,
+                        // and give the one action that changes it.
+                        VStack(alignment: .leading, spacing: 10) {
+                            PaperSectionHeader("It's just you so far")
+                                .padding(.horizontal, 20)
+                            Text("Rankings fill in as people check in. Invite a few friends to make it a race.")
+                                .font(G.sans(15))
+                                .foregroundStyle(G.lightRoast)
+                                .padding(.horizontal, 20)
+                            InviteFriendsCard()
+                                .padding(.horizontal, 16)
                         }
-                        .padding(.horizontal, 16)
+                    } else {
+                        // ── This week ────────────────────────────────────────────
+                        VStack(alignment: .leading, spacing: 10) {
+                            PaperSectionHeader("This week", subtitle: "shops visited")
+                                .padding(.horizontal, 20)
+                            VStack(spacing: 8) {
+                                ForEach(Array(weeklyRanked.prefix(6).enumerated()), id: \.offset) { i, entry in
+                                    LeagueRow(rank: i + 1, entry: entry, isCurrentUser: entry.id == me.id,
+                                              metric: entry.weeklyShopsVisited, metricLabel: "shops")
+                                }
+                            }
+                            .padding(.horizontal, 16)
+                        }
+
+                        // ── Streaks ──────────────────────────────────────────────
+                        VStack(alignment: .leading, spacing: 10) {
+                            PaperSectionHeader("Streak kings", subtitle: "consecutive days")
+                                .padding(.horizontal, 20)
+                            VStack(spacing: 8) {
+                                ForEach(Array(streakRanked.prefix(6).enumerated()), id: \.offset) { i, entry in
+                                    LeagueRow(rank: i + 1, entry: entry, isCurrentUser: entry.id == me.id,
+                                              metric: entry.currentStreak, metricLabel: "days")
+                                }
+                            }
+                            .padding(.horizontal, 16)
+                        }
                     }
 
-                    // ── Streak kings ─────────────────────────────────────────────
-                    VStack(alignment: .leading, spacing: 10) {
-                        PaperSectionHeader("Streak kings", subtitle: "consecutive days")
-                            .padding(.horizontal, 20)
-                        VStack(spacing: 8) {
-                            ForEach(Array(streakRanked.prefix(6).enumerated()), id: \.offset) { i, entry in
-                                LeagueRow(rank: i + 1, entry: entry, isCurrentUser: entry.id == me.id,
-                                          metric: entry.currentStreak, metricLabel: "days")
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                    }
-
-                    // ── Small biz champion ───────────────────────────────────────
-                    VStack(alignment: .leading, spacing: 10) {
-                        PaperSectionHeader("Small biz champion", subtitle: "all-time")
-                            .padding(.horizontal, 20)
-                        VStack(spacing: 8) {
-                            if mostVisitsRanked.allSatisfy({ $0.totalCheckIns == 0 }) {
-                                PaperEmptyRow(text: "No check-ins yet — be the first on the board.")
-                            } else {
-                                ForEach(Array(mostVisitsRanked.prefix(3).enumerated()), id: \.offset) { i, entry in
+                    // ── Small biz champion (only once someone has checked in) ─────
+                    if mostVisitsRanked.contains(where: { $0.totalCheckIns > 0 }) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            PaperSectionHeader("Small biz champion", subtitle: "all-time")
+                                .padding(.horizontal, 20)
+                            VStack(spacing: 8) {
+                                ForEach(Array(mostVisitsRanked.filter { $0.totalCheckIns > 0 }.prefix(3).enumerated()),
+                                        id: \.offset) { i, entry in
                                     LeagueRow(rank: i + 1, entry: entry, isCurrentUser: entry.id == me.id,
                                               metric: entry.totalCheckIns, metricLabel: "check-ins")
                                 }
                             }
+                            .padding(.horizontal, 16)
                         }
-                        .padding(.horizontal, 16)
                     }
 
-                    // ── Photo wall ────────────────────────────────────────────────
-                    VStack(alignment: .leading, spacing: 10) {
-                        PaperSectionHeader("Photo wall", subtitle: "recent check-ins")
-                            .padding(.horizontal, 20)
-                        if recentPhotos.isEmpty {
-                            PaperEmptyRow(text: "No check-in photos yet — be the first to share one.")
-                                .padding(.horizontal, 16)
-                        } else {
+                    // ── Photo wall ───────────────────────────────────────────────
+                    if !recentPhotos.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            PaperSectionHeader("Photo wall", subtitle: "recent check-ins")
+                                .padding(.horizontal, 20)
                             PhotoWallSection(checkIns: recentPhotos)
                                 .padding(.horizontal, 16)
+                        }
+                    }
+
+                    // ── Recent check-ins (was the separate Activity tab) ─────────
+                    if !community.recentCheckIns.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            PaperSectionHeader("Recent check-ins")
+                                .padding(.horizontal, 20)
+                            VStack(spacing: 8) {
+                                ForEach(community.recentCheckIns.prefix(8)) { checkIn in
+                                    CommunityCheckInRow(checkIn: checkIn)
+                                }
+                            }
+                            .padding(.horizontal, 16)
                         }
                     }
 

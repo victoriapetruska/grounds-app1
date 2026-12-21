@@ -4,7 +4,7 @@ import AuthenticationServices
 
 class AuthService: NSObject, ObservableObject {
     @Published var isLoggedIn: Bool = false
-    @Published var currentUser: User = User.placeholder
+    @Published var currentUser: User = User.guest
     @Published var errorMessage: String?
 
     private let defaults = UserDefaults.standard
