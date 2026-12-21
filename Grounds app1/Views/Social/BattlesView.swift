@@ -110,13 +110,10 @@ struct BattlesView: View {
             }
         }
         .task { await loadChallenges() }
-        .sheet(isPresented: $showCreateBattle) {
-            CreateBattleView { newChallenge in
-                Task {
-                    await social.createChallenge(newChallenge)
-                    await loadChallenges()
-                }
-            }
+        .sheet(isPresented: $showCreateBattle, onDismiss: {
+            Task { await loadChallenges() }
+        }) {
+            CreateBattleView()
         }
     }
 
@@ -392,12 +389,50 @@ struct CreateBattleView: View {
     @Environment(\.dismiss) var dismiss
     @EnvironmentObject var auth: AuthService
     @EnvironmentObject var social: SocialService
-    let onCreate: (Challenge) -> Void
 
     @State private var selectedFriend: GroundsUserProfile? = nil
     @State private var selectedType: ChallengeType  = .shops
     @State private var selectedDuration: ChallengeDuration = .oneWeek
     @State private var created = false
+    @State private var sending = false
+    @State private var hint: String? = nil
+
+    private func send() {
+        guard let friend = selectedFriend else {
+            hint = social.friends.isEmpty
+                ? "Add a friend first, from the Friends tab."
+                : "Pick a friend above to challenge."
+            return
+        }
+        hint = nil
+        sending = true
+        let end = Date().addingTimeInterval(Double(selectedDuration.rawValue) * 86400)
+        let newChallenge = Challenge(
+            id: UUID().uuidString,
+            type: selectedType,
+            duration: selectedDuration,
+            startDate: Date(), endDate: end,
+            status: .pending,
+            challengerID: auth.currentUser.id,
+            challengerName: auth.currentUser.name,
+            challengerAvatar: nil,
+            opponentID: friend.id,
+            opponentName: friend.name,
+            opponentAvatar: nil,
+            challengerScore: 0, opponentScore: 0
+        )
+        Task {
+            let ok = await social.createChallenge(newChallenge)
+            sending = false
+            if ok {
+                created = true
+                try? await Task.sleep(for: .seconds(1.2))
+                dismiss()
+            } else {
+                hint = social.errorMessage ?? "Couldn't send the challenge. Check your connection and try again."
+            }
+        }
+    }
 
     var body: some View {
         ZStack {
@@ -425,7 +460,7 @@ struct CreateBattleView: View {
                                     FriendPickerRow(
                                         friend: friend,
                                         isSelected: selectedFriend?.id == friend.id
-                                    ) { selectedFriend = friend }
+                                    ) { selectedFriend = friend; hint = nil }
                                 }
                             }
                         }
@@ -464,36 +499,27 @@ struct CreateBattleView: View {
                             Label("Challenge sent", systemImage: "checkmark.circle.fill")
                                 .font(G.sans(15, weight: .semibold)).foregroundStyle(G.sage)
                         } else {
-                            Button {
-                                guard let friend = selectedFriend else { return }
-                                let end = Date().addingTimeInterval(Double(selectedDuration.rawValue) * 86400)
-                                let newChallenge = Challenge(
-                                    id: UUID().uuidString,
-                                    type: selectedType,
-                                    duration: selectedDuration,
-                                    startDate: Date(), endDate: end,
-                                    status: .pending,
-                                    challengerID: auth.currentUser.id,
-                                    challengerName: auth.currentUser.name,
-                                    challengerAvatar: nil,
-                                    opponentID: friend.id,
-                                    opponentName: friend.name,
-                                    opponentAvatar: nil,
-                                    challengerScore: 0, opponentScore: 0
-                                )
-                                onCreate(newChallenge)
-                                created = true
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { dismiss() }
-                            } label: {
-                                Text("Send Challenge")
-                                    .font(G.sans(16, weight: .semibold))
-                                    .foregroundStyle(G.parchment)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 15)
-                                    .background(selectedFriend != nil ? G.stampRed : G.lightRoast)
-                                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                            Button(action: send) {
+                                ZStack {
+                                    Text("Send Challenge").opacity(sending ? 0 : 1)
+                                    if sending { ProgressView().tint(G.parchment) }
+                                }
+                                .font(G.sans(16, weight: .semibold))
+                                .foregroundStyle(G.parchment)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 15)
+                                .background(selectedFriend != nil ? G.stampRed : G.lightRoast)
+                                .clipShape(RoundedRectangle(cornerRadius: 14))
                             }
-                            .disabled(selectedFriend == nil)
+                            // Never silently disabled: tapping without a friend explains why.
+                            .disabled(sending)
+
+                            if let hint {
+                                Text(hint)
+                                    .font(G.sans(13))
+                                    .foregroundStyle(G.stampRed)
+                                    .multilineTextAlignment(.center)
+                            }
                         }
                     }
                     .padding(.horizontal, 20)

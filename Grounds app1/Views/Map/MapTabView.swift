@@ -10,12 +10,6 @@ struct MapTabView: View {
     @State private var showSubscription = false
     @State private var showSearchHere   = false
     @State private var nearbySheetState: NearbySheetState = .peek
-    // Set true only while the nearby panel is actively being dragged — used to
-    // temporarily drop the map's pin annotations, since MapKit does continuous
-    // label-collision layout against them and profiling showed that work landing
-    // on CPU at the same time as the drag, still causing hitches even after
-    // fixing every SwiftUI-side cost (shadow compositing, list diffing, pin blur).
-    @State private var isPanelDragging = false
 
     /// Space our custom (non-system) tab bar occupies — the panel stays above it always,
     /// unlike a real .sheet() which docks flush to the screen edge and would cover it.
@@ -54,20 +48,20 @@ struct MapTabView: View {
             // pins be the only thing on the map.
             Map(position: $cameraPosition) {
                 UserAnnotation()
-                // Dropped while actively dragging the panel — see isPanelDragging.
-                if !isPanelDragging {
-                    ForEach(vm.filteredShops) { shop in
-                        Annotation(shop.name, coordinate: shop.coordinate) {
-                            ShopPin(shop: shop, isSelected: vm.selectedShop?.id == shop.id)
-                                .onTapGesture {
-                                    withAnimation(.spring(response: 0.35)) {
-                                        vm.selectShop(shop)
-                                        showDetail = true
-                                    }
+                // Pins stay put while the panel is dragged. Removing them at the start
+                // of a drag (an old workaround) made every pin blink out and rebuilt the
+                // whole map on the first frame of the pull, which was its own hitch.
+                ForEach(vm.filteredShops) { shop in
+                    Annotation(shop.name, coordinate: shop.coordinate) {
+                        ShopPin(shop: shop, isSelected: vm.selectedShop?.id == shop.id)
+                            .onTapGesture {
+                                withAnimation(.spring(response: 0.35)) {
+                                    vm.selectShop(shop)
+                                    showDetail = true
                                 }
-                        }
-                        .annotationTitles(.hidden)
+                            }
                     }
+                    .annotationTitles(.hidden)
                 }
             }
             .mapStyle(.standard(pointsOfInterest: .excludingAll, showsTraffic: false))
@@ -293,8 +287,7 @@ struct MapTabView: View {
                     shops: vm.filteredShops,
                     state: $nearbySheetState,
                     userLocation: loc.location,
-                    maxHeight: panelMaxHeight,
-                    isDragging: $isPanelDragging
+                    maxHeight: panelMaxHeight
                 ) { shop in
                     vm.selectShop(shop)
                     withAnimation(.easeInOut(duration: 0.28)) { showDetail = true }
@@ -470,7 +463,6 @@ struct NearbyPanel: View {
     @Binding var state: NearbySheetState
     let userLocation: CLLocation?
     let maxHeight: CGFloat
-    @Binding var isDragging: Bool
     let onSelect: (CoffeeShop) -> Void
 
     // Plain @State (not @GestureState) — we need to reset this in the exact same
@@ -524,26 +516,34 @@ struct NearbyPanel: View {
     /// first point of contact) and tap-to-toggle (a release with near-zero movement) —
     /// combining a separate DragGesture + onTapGesture caused the system to briefly
     /// hesitate deciding which one a slow, deliberate pull-up was.
+    ///
+    /// Measured in the GLOBAL coordinate space on purpose. The handle lives inside the
+    /// panel, and the panel moves (via .offset) as you drag, so measuring in the
+    /// handle's own local space meant every frame's translation was relative to a
+    /// surface that had just moved under the finger. That feedback loop is what made
+    /// slow pulls shake and jump; screen coordinates don't move, so the panel now
+    /// tracks the finger 1:1.
     private var handleGesture: some Gesture {
-        DragGesture(minimumDistance: 0)
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
             .onChanged { value in
-                if !isDragging { isDragging = true }
                 dragTranslation = value.translation.height
             }
             .onEnded { value in
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                let base = state.targetHeight(maxHeight: maxHeight)
+                // A slow pull settles where you let go; a flick carries in its direction.
+                let projected = value.translation.height
+                    + (value.predictedEndTranslation.height - value.translation.height) * 0.35
+                withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
                     if abs(value.translation.height) < 6 {
                         state = state == .expanded ? .peek : .expanded
                     } else {
-                        let liveHeight = state.targetHeight(maxHeight: maxHeight) - value.translation.height
-                        state = NearbySheetState.settling(currentHeight: liveHeight, maxHeight: maxHeight)
+                        state = NearbySheetState.settling(currentHeight: base - projected,
+                                                          maxHeight: maxHeight)
                     }
                     // Reset in the SAME transaction as `state`, so there's one smooth
-                    // animation from wherever the finger let go to the settled height,
-                    // instead of an instant snap followed by a separate spring.
+                    // animation from wherever the finger let go to the settled height.
                     dragTranslation = 0
                 }
-                isDragging = false
             }
     }
 

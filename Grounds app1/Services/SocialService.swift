@@ -319,7 +319,9 @@ class SocialService: ObservableObject {
 
     // MARK: - Challenges
 
-    func createChallenge(_ challenge: Challenge) async {
+    /// Returns true once CloudKit has actually saved it, so the UI only says "sent" when it was.
+    @discardableResult
+    func createChallenge(_ challenge: Challenge) async -> Bool {
         let record = CKRecord(recordType: Self.challengeRecordType, recordID: CKRecord.ID(recordName: challenge.id))
         record["type"]           = challenge.type.rawValue
         record["duration"]       = challenge.duration.rawValue
@@ -333,8 +335,10 @@ class SocialService: ObservableObject {
         do {
             _ = try await publicDB.save(record)
             errorMessage = nil
+            return true
         } catch {
             errorMessage = "Couldn't create challenge: \(error.localizedDescription)"
+            return false
         }
     }
 
