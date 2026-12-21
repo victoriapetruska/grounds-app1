@@ -23,6 +23,7 @@ struct ProfileTabView: View {
     @State private var showStats = false
     @State private var showIconPicker = false
     @State private var showTipJar = false
+    @State private var bioError: String?
     @State private var isDeletingAccount = false
     @State private var deleteAccountError: String?
     @Environment(\.tabBarHeight) private var tabBarClearance
@@ -173,6 +174,11 @@ struct ProfileTabView: View {
                                             .background(G.kraft)
                                             .clipShape(RoundedRectangle(cornerRadius: G.Radius.small))
                                         Button {
+                                            guard ContentFilter.isClean(bioText) else {
+                                                bioError = ContentFilter.bioMessage
+                                                return
+                                            }
+                                            bioError = nil
                                             auth.updateBio(bioText)
                                             editBio = false
                                             Task {
@@ -187,8 +193,16 @@ struct ProfileTabView: View {
                                     }
                                     .padding(.horizontal, 30)
                                     .padding(.top, 4)
+                                    if let bioError {
+                                        Text(bioError)
+                                            .font(G.sans(12))
+                                            .foregroundStyle(G.stampRed)
+                                            .multilineTextAlignment(.center)
+                                            .padding(.horizontal, 30)
+                                    }
                                 } else {
                                     Button {
+                                        bioError = nil
                                         bioText = user.bio
                                         editBio = true
                                     } label: {

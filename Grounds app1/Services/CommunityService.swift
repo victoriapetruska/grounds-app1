@@ -272,6 +272,10 @@ class CommunityService: ObservableObject {
     /// - Parameter newPhotos: nil keeps the review's current photos; an empty array
     ///   removes them; otherwise they replace them (up to 3, a Pro perk).
     func saveReview(_ review: Review, newPhotos: [UIImage]? = nil) async -> Bool {
+        guard ContentFilter.isClean(review.title + " " + review.body + " " + (review.drink ?? "")) else {
+            errorMessage = ContentFilter.reviewMessage
+            return false
+        }
         guard await isICloudAvailable() else {
             errorMessage = "Sign in to iCloud in Settings to post reviews."
             return false

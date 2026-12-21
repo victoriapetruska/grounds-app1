@@ -32,6 +32,10 @@ struct WriteReviewView: View {
     var canSubmit: Bool { rating > 0 && trimmedBody.count >= 10 && !isSaving }
 
     private func post() {
+        guard ContentFilter.isClean(titleText + " " + reviewText) else {
+            saveError = ContentFilter.reviewMessage
+            return
+        }
         isSaving = true
         saveError = nil
         let review = Review(

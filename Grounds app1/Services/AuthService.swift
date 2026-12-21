@@ -68,7 +68,8 @@ class AuthService: NSObject, ObservableObject {
                 let displayName = [fullName?.givenName, fullName?.familyName]
                     .compactMap { $0 }
                     .joined(separator: " ")
-                let name = displayName.isEmpty ? "Coffee Lover" : displayName
+                let name = displayName.isEmpty || !ContentFilter.isClean(displayName)
+                    ? "Coffee Lover" : displayName
                 let username = name.lowercased().replacingOccurrences(of: " ", with: ".")
 
                 user = User(
