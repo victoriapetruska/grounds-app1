@@ -131,7 +131,7 @@ class SocialService: ObservableObject {
             .map { $0 }
             errorMessage = nil
         } catch {
-            if isMissingSchema(error) { searchResults = [] } else { errorMessage = error.localizedDescription }
+            if isMissingSchema(error) { searchResults = [] } else { errorMessage = FriendlyError.message(error, couldnt: "search usernames") }
         }
     }
 
@@ -210,7 +210,7 @@ class SocialService: ObservableObject {
             await fetchFriendsAndRequests(myID: me.id)
             return true
         } catch {
-            errorMessage = "Couldn't add friend: \(error.localizedDescription)"
+            errorMessage = FriendlyError.message(error, couldnt: "add that friend")
             return false
         }
     }
@@ -231,7 +231,7 @@ class SocialService: ObservableObject {
             _ = try await publicDB.save(record)
             errorMessage = nil
         } catch {
-            errorMessage = "Couldn't send friend request: \(error.localizedDescription)"
+            errorMessage = FriendlyError.message(error, couldnt: "send the friend request")
         }
     }
 
@@ -243,7 +243,7 @@ class SocialService: ObservableObject {
             _ = try await publicDB.save(record)
             incomingRequests.removeAll { $0.id == request.id }
         } catch {
-            errorMessage = "Couldn't respond to friend request: \(error.localizedDescription)"
+            errorMessage = FriendlyError.message(error, couldnt: "answer the friend request")
         }
     }
 
@@ -312,7 +312,7 @@ class SocialService: ObservableObject {
             if isMissingSchema(error) {
                 friends = []; incomingRequests = []; outgoingRequests = []
             } else {
-                errorMessage = error.localizedDescription
+                errorMessage = FriendlyError.message(error, couldnt: "load your friends")
             }
         }
     }
@@ -337,7 +337,7 @@ class SocialService: ObservableObject {
             errorMessage = nil
             return true
         } catch {
-            errorMessage = "Couldn't create challenge: \(error.localizedDescription)"
+            errorMessage = FriendlyError.message(error, couldnt: "send the challenge")
             return false
         }
     }
@@ -350,7 +350,7 @@ class SocialService: ObservableObject {
             if accept { record["startDate"] = Date() }
             _ = try await publicDB.save(record)
         } catch {
-            errorMessage = "Couldn't respond to challenge: \(error.localizedDescription)"
+            errorMessage = FriendlyError.message(error, couldnt: "answer the challenge")
         }
     }
 
@@ -394,7 +394,7 @@ class SocialService: ObservableObject {
             }
             errorMessage = nil
         } catch {
-            if isMissingSchema(error) { challenges = [] } else { errorMessage = error.localizedDescription }
+            if isMissingSchema(error) { challenges = [] } else { errorMessage = FriendlyError.message(error, couldnt: "load challenges") }
         }
     }
 }

@@ -94,7 +94,7 @@ class CommunityService: ObservableObject {
             async let recentRefresh: () = fetchRecentCheckIns()
             _ = await (leaderboardRefresh, recentRefresh)
         } catch {
-            errorMessage = "Couldn't share your check-in: \(error.localizedDescription)"
+            errorMessage = FriendlyError.message(error, couldnt: "share your check-in")
         }
 
         if let tempFileURL {
@@ -178,7 +178,7 @@ class CommunityService: ObservableObject {
             _ = try await publicDB.save(record)
             return true
         } catch {
-            errorMessage = "Couldn't save coffee details: \(error.localizedDescription)"
+            errorMessage = FriendlyError.message(error, couldnt: "save the coffee details")
             return false
         }
     }
@@ -222,7 +222,7 @@ class CommunityService: ObservableObject {
             }
             errorMessage = nil
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = FriendlyError.message(error, couldnt: "load recent check-ins")
         }
     }
 
@@ -304,7 +304,7 @@ class CommunityService: ObservableObject {
             }
             errorMessage = nil
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = FriendlyError.message(error, couldnt: "load the league")
         }
     }
 

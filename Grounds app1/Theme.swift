@@ -211,6 +211,7 @@ struct GButton: View {
                 }
             }
         }
+        .buttonStyle(.pressable)
     }
 }
 
@@ -261,4 +262,89 @@ struct AvatarView: View {
         .frame(width: size, height: size)
         .overlay(Circle().stroke(G.kraftLine, lineWidth: 1))
     }
+}
+
+// MARK: - Loading skeletons
+
+/// A soft highlight that sweeps across placeholder content while it loads.
+/// Holds still when the person has Reduce Motion on.
+struct Shimmer: ViewModifier {
+    @State private var x: CGFloat = -0.6
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                if !reduceMotion {
+                    GeometryReader { geo in
+                        LinearGradient(colors: [.clear, Color.white.opacity(0.32), .clear],
+                                       startPoint: .leading, endPoint: .trailing)
+                            .frame(width: geo.size.width * 0.6)
+                            .offset(x: x * geo.size.width)
+                    }
+                    .allowsHitTesting(false)
+                    .onAppear {
+                        withAnimation(.linear(duration: 1.4).repeatForever(autoreverses: false)) {
+                            x = 1.2
+                        }
+                    }
+                }
+            }
+            .clipped()
+            .accessibilityLabel("Loading")
+    }
+}
+
+extension View {
+    func shimmering() -> some View { modifier(Shimmer()) }
+}
+
+/// One grey-tan bar standing in for a line of text or an image while it loads.
+struct SkeletonBlock: View {
+    var width: CGFloat? = nil
+    var height: CGFloat = 12
+    var radius: CGFloat = 4
+    var body: some View {
+        RoundedRectangle(cornerRadius: radius)
+            .fill(G.kraftLine.opacity(0.5))
+            .frame(width: width, height: height)
+    }
+}
+
+/// Placeholder shaped like a list row (thumbnail + two or three lines).
+struct SkeletonRow: View {
+    var thumbnail: CGFloat = 60
+    var lines: Int = 3
+    var body: some View {
+        HStack(spacing: G.Space.m) {
+            SkeletonBlock(width: thumbnail, height: thumbnail, radius: G.Radius.small)
+            VStack(alignment: .leading, spacing: G.Space.s) {
+                SkeletonBlock(width: 150, height: 14)
+                if lines > 1 { SkeletonBlock(width: 110, height: 10) }
+                if lines > 2 { SkeletonBlock(width: 190, height: 10) }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(G.Space.m)
+        .background(G.kraft)
+        .shimmering()
+        .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
+    }
+}
+
+// MARK: - Press feedback
+
+/// Buttons sink slightly while held, so every tap visibly lands.
+struct PressableStyle: ButtonStyle {
+    var scale: CGFloat = 0.97
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? scale : 1)
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
+    }
+}
+
+extension ButtonStyle where Self == PressableStyle {
+    static var pressable: PressableStyle { PressableStyle() }
 }

@@ -67,6 +67,7 @@ struct MapTabView: View {
             }
             .mapStyle(.standard(pointsOfInterest: .excludingAll, showsTraffic: false))
             .mapControlVisibility(.hidden)
+            .sensoryFeedback(.selection, trigger: vm.selectedShop?.id) { _, id in id != nil }
             // Force light map tiles regardless of the app's forced dark color scheme —
             // Apple's light-mode street colors (cream/warm grey, not navy) sit much
             // closer to the paper palette than the dark tiles did.
@@ -227,7 +228,10 @@ struct MapTabView: View {
                 VStack {
                     Spacer().frame(height: showFilters ? 208 : 160)
                     HStack(spacing: 8) {
-                        ProgressView().tint(G.darkRoast)
+                        Image(systemName: "cup.and.saucer.fill")
+                            .font(.system(size: 13))
+                            .foregroundStyle(G.stampRed)
+                            .symbolEffect(.pulse)
                         Text("Finding coffee nearby…")
                             .font(G.sans(12, weight: .medium))
                             .foregroundStyle(G.darkRoast)
@@ -285,7 +289,8 @@ struct MapTabView: View {
                     shops: vm.filteredShops,
                     state: $nearbySheetState,
                     userLocation: loc.location,
-                    maxHeight: panelMaxHeight
+                    maxHeight: panelMaxHeight,
+                    isLoading: vm.isSearching
                 ) { shop in
                     vm.selectShop(shop)
                     withAnimation(.easeInOut(duration: 0.28)) { showDetail = true }
@@ -503,6 +508,7 @@ struct NearbyPanel: View {
     @Binding var state: NearbySheetState
     let userLocation: CLLocation?
     let maxHeight: CGFloat
+    var isLoading: Bool = false
     let onSelect: (CoffeeShop) -> Void
 
     // Plain @State (not @GestureState) — we need to reset this in the exact same
@@ -594,7 +600,9 @@ struct NearbyPanel: View {
             VStack(spacing: 8) {
                 Capsule().fill(G.kraftLine).frame(width: 40, height: 5)
                 HStack {
-                    Text("\(displayedShops.count) shops nearby")
+                    Text(displayedShops.isEmpty && isLoading ? "Finding shops…"
+                         : displayedShops.count == 1 ? "1 shop nearby"
+                         : "\(displayedShops.count) shops nearby")
                         .font(G.serif(17, weight: .semibold))
                         .foregroundStyle(G.darkRoast)
                     Spacer()
@@ -619,6 +627,7 @@ struct NearbyPanel: View {
             // it didn't, instead of unconditionally re-evaluating it every frame.
             NearbyPanelContent(
                 displayedShops: displayedShops,
+                isLoading: isLoading,
                 sortOption: sortOption,
                 range: range,
                 onSortChange: { sortOption = $0 },
@@ -626,6 +635,8 @@ struct NearbyPanel: View {
                 onSelect: onSelect
             )
             .equatable()
+            // A light tick when the panel settles at a new height.
+            .sensoryFeedback(.impact(weight: .light, intensity: 0.6), trigger: state)
         }
         // Always laid out at full height — never reflows mid-drag. Visibility is
         // controlled purely by the .offset() below; the caller clips the fixed
@@ -664,6 +675,7 @@ struct NearbyPanel: View {
 /// performance — see the call site above for why.
 private struct NearbyPanelContent: View, Equatable {
     let displayedShops: [(shop: CoffeeShop, miles: Double?)]
+    let isLoading: Bool
     let sortOption: NearbySortOption
     let range: NearbyRange
     let onSortChange: (NearbySortOption) -> Void
@@ -671,6 +683,7 @@ private struct NearbyPanelContent: View, Equatable {
     let onSelect: (CoffeeShop) -> Void
 
     static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.isLoading == rhs.isLoading &&
         lhs.sortOption == rhs.sortOption &&
         lhs.range == rhs.range &&
         lhs.displayedShops.count == rhs.displayedShops.count &&
@@ -712,9 +725,14 @@ private struct NearbyPanelContent: View, Equatable {
 
             ScrollView(showsIndicators: false) {
                 LazyVStack(spacing: 10) {
+                    if displayedShops.isEmpty && isLoading {
+                        ForEach(0..<5, id: \.self) { _ in SkeletonRow() }
+                    }
                     ForEach(displayedShops, id: \.shop.id) { entry in
-                        NearbyListRow(shop: entry.shop, distanceMiles: entry.miles)
-                            .onTapGesture { onSelect(entry.shop) }
+                        Button { onSelect(entry.shop) } label: {
+                            NearbyListRow(shop: entry.shop, distanceMiles: entry.miles)
+                        }
+                        .buttonStyle(.pressable)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -799,10 +817,12 @@ struct ShopThumbnail: View {
     var body: some View {
         Group {
             if let urlString, let url = URL(string: urlString) {
-                AsyncImage(url: url) { phase in
+                AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.25))) { phase in
                     switch phase {
                     case .success(let img):
-                        img.resizable().scaledToFill()
+                        img.resizable().scaledToFill().transition(.opacity)
+                    case .empty:
+                        G.kraft.shimmering()
                     default:
                         placeholder
                     }

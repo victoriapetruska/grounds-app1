@@ -127,6 +127,7 @@ struct WriteReviewView: View {
                         GButton("Submit Review", icon: "paperplane.fill") {
                             withAnimation { submitted = true }
                         }
+                        .sensoryFeedback(.success, trigger: submitted) { _, done in done }
                         .disabled(!canSubmit)
                         .opacity(canSubmit ? 1 : 0.4)
 

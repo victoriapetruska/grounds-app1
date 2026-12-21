@@ -433,6 +433,12 @@ struct CreateBattleView: View {
     }
 
     var body: some View {
+        sheetBody
+            .sensoryFeedback(.success, trigger: created) { _, done in done }
+            .sensoryFeedback(.warning, trigger: hint) { _, h in h != nil }
+    }
+
+    private var sheetBody: some View {
         ZStack {
             G.parchment.ignoresSafeArea()
 

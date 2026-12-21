@@ -97,7 +97,10 @@ struct InviteAcceptView: View {
                     Task {
                         let ok = await social.acceptInvite(from: inviter, me: me)
                         isAdding = false
-                        if ok { onAdded(); dismiss() }
+                        if ok {
+                            UINotificationFeedbackGenerator().notificationOccurred(.success)
+                            onAdded(); dismiss()
+                        }
                     }
                 } label: {
                     Group {

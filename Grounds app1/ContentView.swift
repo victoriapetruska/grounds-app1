@@ -46,6 +46,7 @@ struct ContentView: View {
 
             // ── Custom tab bar ───────────────────────────────────────────────
             GroundsTabBar(selectedTab: $selectedTab)
+                .sensoryFeedback(.selection, trigger: selectedTab)
                 .background(
                     GeometryReader { geo in
                         Color.clear.onAppear { tabBarHeight = geo.size.height }

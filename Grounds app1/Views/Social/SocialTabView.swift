@@ -47,6 +47,7 @@ struct SocialTabView: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 8)
                 .background(G.parchment)
+                .sensoryFeedback(.selection, trigger: tab)
 
                 // ── Tab Content ───────────────────────────────────────────────
                 ZStack {
@@ -88,7 +89,7 @@ struct SocialTabButton: View {
             .background(isSelected ? G.stampRed : G.kraft)
             .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
     }
 }
 
@@ -237,9 +238,7 @@ struct ActivitySection: View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 8) {
                 if community.isLoading && community.recentCheckIns.isEmpty {
-                    ProgressView()
-                        .tint(G.lightRoast)
-                        .padding(.top, 60)
+                    ForEach(0..<4, id: \.self) { _ in SkeletonRow(thumbnail: 44, lines: 2) }
                 } else if community.recentCheckIns.isEmpty {
                     VStack(spacing: 8) {
                         Image(systemName: "cup.and.saucer.fill")

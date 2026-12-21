@@ -126,6 +126,11 @@ struct ShopDetailView: View {
                                     .foregroundStyle(favorites.isFavorited(shop.id) ? G.stampRed : G.darkRoast)
                                     .padding(10)
                                     .background(.ultraThinMaterial, in: Circle())
+                                    .contentTransition(.symbolEffect(.replace))
+                            }
+                            .buttonStyle(PressableStyle(scale: 0.88))
+                            .sensoryFeedback(trigger: favorites.isFavorited(shop.id)) { _, saved in
+                                saved ? .impact(weight: .medium) : .impact(weight: .light)
                             }
                         }
                         .padding(16)
@@ -219,6 +224,8 @@ struct ShopDetailView: View {
                                     style: didCheckIn ? .ghost : .gold) {
                                 if !didCheckIn { attemptCheckIn() }
                             }
+                            .sensoryFeedback(.success, trigger: didCheckIn) { _, done in done }
+                            .sensoryFeedback(.warning, trigger: checkInBlockedMessage) { _, msg in msg != nil }
                         }
 
                         // ── Tabs ──────────────────────────────────────────────
@@ -364,10 +371,13 @@ struct ShopDetailView: View {
             let pageCount = viewablePhotos.count + (hasLockedPhotos ? 1 : 0)
             TabView(selection: $heroIndex) {
                 ForEach(viewablePhotos.indices, id: \.self) { i in
-                    AsyncImage(url: URL(string: viewablePhotos[i])) { phase in
+                    AsyncImage(url: URL(string: viewablePhotos[i]),
+                               transaction: Transaction(animation: .easeOut(duration: 0.3))) { phase in
                         switch phase {
                         case .success(let img):
-                            img.resizable().scaledToFill()
+                            img.resizable().scaledToFill().transition(.opacity)
+                        case .empty:
+                            G.kraft.frame(height: 240).shimmering()
                         default:
                             heroPlaceholder
                         }
@@ -527,8 +537,10 @@ struct PhotosTab: View {
                                 case .failure:
                                     photoPlaceholder
                                 default:
-                                    photoPlaceholder
-                                        .overlay(ProgressView().tint(G.lightRoast))
+                                    G.kraft
+                                        .frame(height: 100)
+                                        .shimmering()
+                                        .clipShape(RoundedRectangle(cornerRadius: G.Radius.small))
                                 }
                             }
                         } else {

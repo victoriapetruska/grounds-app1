@@ -47,7 +47,7 @@ class SubscriptionManager: ObservableObject {
                 errorMessage = nil
             }
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = FriendlyError.message(error, couldnt: "load subscription options")
         }
     }
 
@@ -67,7 +67,9 @@ class SubscriptionManager: ObservableObject {
                 return false
             }
         } catch {
-            errorMessage = error.localizedDescription
+            if !FriendlyError.isCancellation(error) {
+                errorMessage = FriendlyError.message(error, couldnt: "complete the purchase")
+            }
             return false
         }
     }
@@ -77,7 +79,7 @@ class SubscriptionManager: ObservableObject {
             try await AppStore.sync()
             await updateCustomerProductStatus()
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = FriendlyError.message(error, couldnt: "restore purchases")
         }
     }
 

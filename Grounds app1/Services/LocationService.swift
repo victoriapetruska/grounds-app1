@@ -52,7 +52,15 @@ class LocationService: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     func locationManager(_ manager: CLLocationManager,
                          didFailWithError error: Error) {
-        errorMessage = error.localizedDescription
+        switch (error as? CLError)?.code {
+        case .locationUnknown?:
+            return   // transient: Core Location keeps trying on its own
+        case .denied?:
+            errorMessage = "Turn on Location for Grounds in Settings to see shops near you."
+        default:
+            print("[Grounds] Location error: \(error)")
+            errorMessage = "Couldn't find your location. Please try again."
+        }
     }
 
     // Distance from user to a shop

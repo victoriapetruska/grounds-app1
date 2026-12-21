@@ -162,7 +162,9 @@ struct ProfileTabView: View {
                             PaperSectionHeader("Recent activity")
 
                             if isLoadingActivity && myCheckIns.isEmpty {
-                                ProgressView().tint(G.lightRoast).frame(maxWidth: .infinity).padding(.vertical, 24)
+                                VStack(spacing: 8) {
+                                    ForEach(0..<3, id: \.self) { _ in SkeletonRow(thumbnail: 44, lines: 2) }
+                                }
                             } else if myCheckIns.isEmpty {
                                 PaperEmptyRow(text: "No check-ins yet — visit a shop and check in to start your activity feed.")
                             } else {

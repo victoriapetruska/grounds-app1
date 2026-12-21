@@ -47,11 +47,11 @@ class AuthService: NSObject, ObservableObject {
             // User cancelled the sheet — not a real error, don't surface it.
             if nsError.domain == ASAuthorizationError.errorDomain,
                nsError.code == ASAuthorizationError.canceled.rawValue { return }
-            errorMessage = error.localizedDescription
+            errorMessage = FriendlyError.message(error, couldnt: "sign in with Apple")
 
         case .success(let authorization):
             guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential else {
-                errorMessage = "Unable to sign in with Apple."
+                errorMessage = "Couldn't sign in with Apple. Please try again."
                 return
             }
 
