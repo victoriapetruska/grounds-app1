@@ -17,6 +17,8 @@ struct CoffeeStats {
 
     let visits: [Visit]
     let drinks: [String]
+    /// Reviews this person has posted in Grounds.
+    var reviewsWritten: Int = 0
 
     var checkIns: Int { visits.count }
     var shopsVisited: Int { Set(visits.map(\.shopID)).count }

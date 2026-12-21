@@ -673,6 +673,7 @@ struct NearbyPanel: View {
             .padding(.bottom, 8)
             .contentShape(Rectangle())
             .gesture(handleGesture)
+            .tourAnchor("map.panel")
 
             // Filters + list live in their own Equatable subview (below) so that
             // dragging — which only ever mutates `dragTranslation` on this struct —

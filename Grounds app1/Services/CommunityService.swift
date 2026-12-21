@@ -209,11 +209,14 @@ class CommunityService: ObservableObject {
         // can be fetched directly without another index.
         let reviewIDs = Set(visits.map(\.shopID)).map(Self.reviewRecordIDForStats(userID: userID))
         var drinks: [String] = []
+        var reviewCount = 0
         if !reviewIDs.isEmpty,
            let fetched = try? await publicDB.records(for: reviewIDs, desiredKeys: ["drink"]) {
-            drinks = fetched.values.compactMap { try? $0.get() }.compactMap { $0["drink"] as? String }
+            let reviews = fetched.values.compactMap { try? $0.get() }
+            reviewCount = reviews.count
+            drinks = reviews.compactMap { $0["drink"] as? String }
         }
-        return CoffeeStats(visits: visits, drinks: drinks)
+        return CoffeeStats(visits: visits, drinks: drinks, reviewsWritten: reviewCount)
     }
 
     private static func reviewRecordIDForStats(userID: String) -> (String) -> CKRecord.ID {

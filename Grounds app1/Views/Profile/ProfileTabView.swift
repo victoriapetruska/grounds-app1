@@ -24,10 +24,13 @@ struct ProfileTabView: View {
     @State private var showIconPicker = false
     @State private var showTipJar = false
     @State private var bioError: String?
+    @State private var badgeStats: CoffeeStats?
     @State private var isDeletingAccount = false
     @State private var deleteAccountError: String?
     @Environment(\.tabBarHeight) private var tabBarClearance
     @Environment(\.selectTab) private var selectTab
+    @Environment(\.tourFocus) private var tourFocus
+    @Environment(\.startTour) private var startTour
 
     /// Nothing to show yet: one welcome card replaces three empty sections.
     private var isBrandNew: Bool {
@@ -111,12 +114,14 @@ struct ProfileTabView: View {
         isLoadingActivity = true
         myCheckIns = await community.fetchCheckIns(forUserID: user.id)
         isLoadingActivity = false
+        badgeStats = try? await community.coffeeStats(userID: user.id)
     }
 
     var body: some View {
         NavigationStack {
             ZStack {
                 G.parchment.ignoresSafeArea()
+                ScrollViewReader { scroller in
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 28) {
 
@@ -219,6 +224,8 @@ struct ProfileTabView: View {
 
                         if isBrandNew {
                             ProfileWelcomeCard { selectTab(0) }
+                                .tourAnchor("profile.stamps")
+                                .id("profile.stamps")
                                 .padding(.horizontal, 20)
                         }
 
@@ -264,8 +271,16 @@ struct ProfileTabView: View {
                                     }
                                 }
                             }
+                            .tourAnchor("profile.stamps")
+                            .id("profile.stamps")
                             .padding(.horizontal, 20)
                         }
+
+                        // ── Badges ────────────────────────────────────────────────
+                        BadgesSection(stats: badgeStats, friends: social.friends.count)
+                            .tourAnchor("profile.badges")
+                            .id("profile.badges")
+                            .padding(.horizontal, 20)
 
                         // ── Coffee stats (Pro) ──────────────────────────────────
                         if !myCheckIns.isEmpty {
@@ -342,6 +357,18 @@ struct ProfileTabView: View {
                                 .background(G.kraft)
                             }
                             .buttonStyle(.pressable)
+                            Button(action: startTour) {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "sparkles").foregroundStyle(G.stampRed).frame(width: 22)
+                                    Text("Take the tour again").font(G.sans(15)).foregroundStyle(G.darkRoast)
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 12, weight: .semibold)).foregroundStyle(G.lightRoast)
+                                }
+                                .padding(16)
+                                .background(G.kraft)
+                            }
+                            .buttonStyle(.pressable)
                             PaperLinkRow(icon: "questionmark.circle.fill", label: "Help & feedback",
                                          url: "https://joingrounds.app/support.html")
                             PaperLinkRow(icon: "hand.raised.fill", label: "Privacy policy",
@@ -377,6 +404,13 @@ struct ProfileTabView: View {
 
                         Color.clear.frame(height: 80)
                     }
+                }
+                // The tour spotlights sections further down; bring them on screen.
+                .task(id: tourFocus) {
+                    guard let focus = tourFocus, focus.hasPrefix("profile.") else { return }
+                    try? await Task.sleep(for: .milliseconds(150))
+                    withAnimation(.easeInOut(duration: 0.35)) { scroller.scrollTo(focus, anchor: .center) }
+                }
                 }
             }
             .sheet(isPresented: $showSubscription) { SubscriptionView() }
@@ -593,7 +627,7 @@ struct ProfileWelcomeCard: View {
                 Text("Your stamp card starts here")
                     .font(G.serif(20, weight: .semibold))
                     .foregroundStyle(G.darkRoast)
-                Text("Check in at an indie coffee shop to earn your first stamp. Tap the heart on any shop to save it for later.")
+                Text("Check in at a coffee shop to earn your first stamp. Tap the heart on any shop to save it for later.")
                     .font(G.sans(15))
                     .foregroundStyle(G.lightRoast)
                     .multilineTextAlignment(.center)

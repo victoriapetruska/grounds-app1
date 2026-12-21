@@ -5,6 +5,7 @@ struct SocialTabView: View {
     @EnvironmentObject var social: SocialService
     @State private var tab = 0
     @State private var showAddFriend = false
+    @Environment(\.tourFocus) private var tourFocus
 
     var body: some View {
         ZStack {
@@ -39,6 +40,7 @@ struct SocialTabView: View {
 
                 // ── Section switcher ──────────────────────────────────────────
                 SocialSegmentedControl(titles: ["Rankings", "Battles", "Friends"], selection: $tab)
+                    .tourAnchor("social.segments")
                     .padding(.horizontal, 16)
                     .padding(.bottom, 10)
                 .background(G.parchment)
@@ -57,6 +59,11 @@ struct SocialTabView: View {
         }
         .sheet(isPresented: $showAddFriend) { AddFriendView() }
         .task { await social.fetchFriendsAndRequests(myID: auth.currentUser.id) }
+        .task(id: tourFocus) {
+            if tourFocus == "social.segments" {
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { tab = 1 }
+            }
+        }
     }
 }
 

@@ -31,6 +31,9 @@ struct ContentView: View {
     }()
     @State private var tabBarHeight: CGFloat = TabBarHeightKey.defaultValue
     @State private var showInviteGoal = false
+    /// Shown once, at first login (and again from Profile › Take the tour again).
+    @AppStorage("grounds.tourSeen") private var tourSeen = false
+    @State private var tourStep: TourStep?
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -49,6 +52,8 @@ struct ContentView: View {
             .environment(\.selectTab, { i in
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { selectedTab = i }
             })
+            .environment(\.tourFocus, tourStep?.anchor)
+            .environment(\.startTour, { go(to: .welcome) })
 
             // ── Custom tab bar ───────────────────────────────────────────────
             GroundsTabBar(selectedTab: $selectedTab)
@@ -61,6 +66,20 @@ struct ContentView: View {
                 )
         }
         .ignoresSafeArea(edges: .bottom)
+        .overlayPreferenceValue(TourAnchorKey.self) { anchors in
+            if let step = tourStep {
+                TourOverlay(
+                    step: step,
+                    spotlight: step.anchor.flatMap { anchors[$0] },
+                    onNext: {
+                        if let next = step.next { go(to: next) } else { finishTour() }
+                    },
+                    onSkip: finishTour
+                )
+                .transition(.opacity)
+            }
+        }
+        .sensoryFeedback(.selection, trigger: tourStep)
         // Invite links can arrive before sign-in; ContentView only exists once signed
         // in, so resolving here naturally waits until there's a user to befriend.
         .task(id: social.pendingInviteUserID) {
@@ -71,9 +90,18 @@ struct ContentView: View {
         .task {
             await social.fetchFriendsAndRequests(myID: auth.currentUser.id)
             try? await Task.sleep(for: .seconds(0.6))
-            if social.shouldShowInvitePrompt,
-               social.pendingInviteUserID == nil, social.pendingInvite == nil {
-                showInviteGoal = true
+            #if DEBUG
+            // Screenshots: `simctl launch … -debugTourStep 3` opens the tour at that step.
+            if let n = UserDefaults.standard.string(forKey: "debugTourStep").flatMap(Int.init),
+               let step = TourStep(rawValue: n) {
+                go(to: step); return
+            }
+            #endif
+            // New here: the tour comes first; the invite prompt waits until it's done.
+            if !tourSeen, social.pendingInviteUserID == nil, social.pendingInvite == nil {
+                go(to: .welcome)
+            } else {
+                offerInviteGoal()
             }
         }
         .fullScreenCover(isPresented: $showInviteGoal) { InviteGoalView() }
@@ -88,6 +116,29 @@ struct ContentView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(social.inviteError ?? "")
+        }
+    }
+
+    private func go(to step: TourStep) {
+        withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) {
+            selectedTab = step.tab
+            tourStep = step
+        }
+    }
+
+    private func finishTour() {
+        tourSeen = true
+        withAnimation(.easeOut(duration: 0.25)) {
+            tourStep = nil
+            selectedTab = 0
+        }
+        offerInviteGoal()
+    }
+
+    private func offerInviteGoal() {
+        if social.shouldShowInvitePrompt,
+           social.pendingInviteUserID == nil, social.pendingInvite == nil {
+            showInviteGoal = true
         }
     }
 }
