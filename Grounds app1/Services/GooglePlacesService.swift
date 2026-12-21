@@ -47,7 +47,18 @@ private nonisolated struct OpenStatus: Decodable {
 }
 private nonisolated struct PhotoRef: Decodable {
     let photoReference: String
-    enum CodingKeys: String, CodingKey { case photoReference = "photo_reference" }
+    let htmlAttributions: [String]?
+    enum CodingKeys: String, CodingKey {
+        case photoReference = "photo_reference"
+        case htmlAttributions = "html_attributions"
+    }
+
+    /// Builds the photo URL and records its author for the photo viewer's credit line.
+    func url(maxWidth: Int) -> String {
+        let url = GooglePlacesService.photoURL(reference: photoReference, maxWidth: maxWidth)
+        PhotoCredits.shared.set(PhotoCredits.parse(htmlAttributions ?? []), for: url)
+        return url
+    }
 }
 
 // MARK: - Place Details Response
@@ -198,9 +209,7 @@ actor GooglePlacesService {
             )
         }
 
-        let photoURLs = (result.photos ?? []).prefix(8).map {
-            GooglePlacesService.photoURL(reference: $0.photoReference, maxWidth: 1000)
-        }
+        let photoURLs = (result.photos ?? []).prefix(8).map { $0.url(maxWidth: 1000) }
 
         return GoogleDetails(hours: hoursDict, phone: result.formattedPhoneNumber,
                              reviews: reviews, photos: Array(photoURLs))
@@ -224,9 +233,7 @@ actor GooglePlacesService {
 
     // MARK: - Mapping
     private func makeCoffeeShop(_ p: PlaceResult) -> CoffeeShop {
-        let photoURLs = (p.photos ?? []).prefix(6).map {
-            GooglePlacesService.photoURL(reference: $0.photoReference)
-        }
+        let photoURLs = (p.photos ?? []).prefix(6).map { $0.url(maxWidth: 600) }
 
         return CoffeeShop(
             id:           p.placeId,

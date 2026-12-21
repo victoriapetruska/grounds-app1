@@ -665,6 +665,7 @@ private struct NearbyPanelContent: View, Equatable {
                 }
 
                 Spacer()
+                GoogleMapsAttribution()
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 10)

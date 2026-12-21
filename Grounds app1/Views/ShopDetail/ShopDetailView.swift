@@ -153,6 +153,7 @@ struct ShopDetailView: View {
                                             .foregroundStyle(G.lightRoast)
                                     }
                                 }
+                                GoogleMapsAttribution()
                             }
                             Spacer()
                             VStack(alignment: .trailing, spacing: 4) {
@@ -455,6 +456,10 @@ struct ReviewsTab: View {
                 }
                 .frame(maxWidth: .infinity).padding(.vertical, 40)
             } else {
+                HStack {
+                    Spacer()
+                    GoogleMapsAttribution()
+                }
                 ForEach(reviews) { review in ReviewCard(review: review) }
             }
         }
@@ -800,6 +805,32 @@ struct PhotoViewer: View {
             }
             .tabViewStyle(.page(indexDisplayMode: photos.count > 1 ? .always : .never))
             .ignoresSafeArea()
+            .overlay(alignment: .bottomLeading) {
+                VStack(alignment: .leading, spacing: 6) {
+                    // Photographer credit for the photo on screen (required by Google).
+                    if photos.indices.contains(index) {
+                        let credits = PhotoCredits.shared.credits(for: photos[index])
+                        if !credits.isEmpty {
+                            HStack(spacing: 4) {
+                                Image(systemName: "camera.fill").font(.system(size: 10))
+                                ForEach(Array(credits.enumerated()), id: \.offset) { _, credit in
+                                    if let url = credit.profileURL {
+                                        Link(credit.name, destination: url).underline()
+                                    } else {
+                                        Text(credit.name)
+                                    }
+                                }
+                            }
+                            .font(G.sans(13, weight: .medium))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                        }
+                    }
+                    GoogleMapsAttribution(onDark: true)
+                }
+                .padding(.leading, 20)
+                .padding(.bottom, 12)
+            }
 
             HStack {
                 if photos.count > 1 {

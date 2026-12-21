@@ -190,6 +190,10 @@ struct ProfileTabView: View {
                                         .contentShape(Rectangle())
                                         .onTapGesture { openSaved(shop) }
                                     }
+                                    HStack {
+                                        Spacer()
+                                        GoogleMapsAttribution()
+                                    }
                                 }
                             }
                         }
