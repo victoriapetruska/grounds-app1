@@ -433,7 +433,7 @@ struct ShopDetailView: View {
             let pageCount = viewablePhotos.count + (hasLockedPhotos ? 1 : 0)
             TabView(selection: $heroIndex) {
                 ForEach(viewablePhotos.indices, id: \.self) { i in
-                    AsyncImage(url: URL(string: viewablePhotos[i]),
+                    CachedAsyncImage(url: URL(string: viewablePhotos[i]),
                                transaction: Transaction(animation: .easeOut(duration: 0.3))) { phase in
                         switch phase {
                         case .success(let img):
@@ -606,7 +606,7 @@ struct ReviewCard: View {
                 if !review.photoURLs.isEmpty {
                     HStack(spacing: 8) {
                         ForEach(review.photoURLs.indices, id: \.self) { i in
-                            AsyncImage(url: URL(string: review.photoURLs[i])) { phase in
+                            CachedAsyncImage(url: URL(string: review.photoURLs[i])) { phase in
                                 if case .success(let img) = phase {
                                     img.resizable().scaledToFill()
                                 } else {
@@ -647,7 +647,7 @@ struct PhotosTab: View {
                 ForEach(0..<max(6, shop.photos.count), id: \.self) { i in
                     ZStack {
                         if i < shop.photos.count, let url = URL(string: shop.photos[i]) {
-                            AsyncImage(url: url) { phase in
+                            CachedAsyncImage(url: url) { phase in
                                 switch phase {
                                 case .success(let img):
                                     img.resizable()
@@ -919,7 +919,7 @@ struct PhotoViewer: View {
 
             TabView(selection: $index) {
                 ForEach(photos.indices, id: \.self) { i in
-                    AsyncImage(url: URL(string: photos[i])) { phase in
+                    CachedAsyncImage(url: URL(string: photos[i])) { phase in
                         switch phase {
                         case .success(let img):
                             img.resizable().scaledToFit()

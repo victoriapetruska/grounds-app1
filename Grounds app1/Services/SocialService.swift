@@ -99,6 +99,60 @@ class SocialService: ObservableObject {
         }
     }
 
+    // MARK: - Unique usernames
+
+    static let usernameRecordType = "UsernameClaim"
+
+    /// Lowercase letters, digits and dots, from a display name: "Zoë Smith" → "zoe.smith".
+    nonisolated static func usernameBase(from text: String) -> String {
+        let folded = text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).lowercased()
+        let allowed = folded.map { ch -> Character in
+            ch.isASCII && (ch.isLetter || ch.isNumber) ? ch : "."
+        }
+        let parts = String(allowed).split(separator: ".").filter { !$0.isEmpty }
+        let base = parts.joined(separator: ".")
+        return base.isEmpty ? "coffee.lover" : String(base.prefix(24))
+    }
+
+    /// Makes sure this person's @username is theirs alone. Each username is a CloudKit
+    /// record named after it, so only one can exist, and only its creator can change
+    /// it. Returns the username to use (the same one, or the next free one like
+    /// "sam.lee2"), or nil if CloudKit can't be reached (keep the current one; try
+    /// again next launch).
+    func claimUsername(userID: String, preferred: String) async -> String? {
+        let base = Self.usernameBase(from: preferred)
+        for attempt in 0..<12 {
+            let candidate: String
+            switch attempt {
+            case 0:     candidate = base
+            case 1..<6: candidate = "\(base)\(attempt + 1)"
+            default:    candidate = "\(base)\(Int.random(in: 100...9999))"
+            }
+            let id = CKRecord.ID(recordName: "username_\(candidate)")
+            do {
+                let existing = try await publicDB.record(for: id)
+                if existing["userID"] as? String == userID { return candidate }
+                continue    // someone else has it
+            } catch let error as CKError where error.code == .unknownItem {
+                let claim = CKRecord(recordType: Self.usernameRecordType, recordID: id)
+                claim["userID"] = userID
+                do {
+                    _ = try await publicDB.save(claim)
+                    return candidate
+                } catch let error as CKError where error.code == .serverRecordChanged {
+                    continue    // claimed a moment ago by someone else
+                } catch {
+                    print("[Grounds] Couldn't claim username: \(error.localizedDescription)")
+                    return nil
+                }
+            } catch {
+                print("[Grounds] Couldn't check username: \(error.localizedDescription)")
+                return nil
+            }
+        }
+        return nil
+    }
+
     func searchUsers(query: String, excludingUserID: String) async {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard trimmed.count >= 2 else { searchResults = []; return }

@@ -122,10 +122,20 @@ struct MapTabView: View {
             // ── Top bar ───────────────────────────────────────────────────────
             VStack(spacing: 10) {
                 HStack(spacing: 10) {
-                    // Logo
-                    Text("grounds")
-                        .font(G.serif(21, weight: .bold))
-                        .foregroundStyle(G.darkRoast)
+                    // Logo: the same bean pin and serif wordmark as joingrounds.app
+                    HStack(spacing: 8) {
+                        Image("GroundsLogo")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 20)
+                        Text("grounds")
+                            .font(G.serifFixed(24, weight: .bold))
+                            .tracking(-0.24)
+                            .foregroundStyle(G.darkRoast)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Grounds")
+                    .accessibilityAddTraits(.isHeader)
 
                     Spacer()
 
@@ -877,7 +887,7 @@ struct ShopThumbnail: View {
     var body: some View {
         Group {
             if let urlString, let url = URL(string: urlString) {
-                AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.25))) { phase in
+                CachedAsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.25))) { phase in
                     switch phase {
                     case .success(let img):
                         img.resizable().scaledToFill().transition(.opacity)

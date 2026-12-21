@@ -70,7 +70,8 @@ class AuthService: NSObject, ObservableObject {
                     .joined(separator: " ")
                 let name = displayName.isEmpty || !ContentFilter.isClean(displayName)
                     ? "Coffee Lover" : displayName
-                let username = name.lowercased().replacingOccurrences(of: " ", with: ".")
+                // Made unique against everyone else's at the first profile sync.
+                let username = SocialService.usernameBase(from: name)
 
                 user = User(
                     id:             appleUserID,
@@ -142,6 +143,12 @@ class AuthService: NSObject, ObservableObject {
     // MARK: - Profile Updates
     func updateBio(_ bio: String) {
         currentUser.bio = bio
+        persistUser()
+    }
+
+    func updateUsername(_ username: String) {
+        guard currentUser.username != username else { return }
+        currentUser.username = username
         persistUser()
     }
 

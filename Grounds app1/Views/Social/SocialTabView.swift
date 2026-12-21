@@ -252,7 +252,7 @@ struct CommunityCheckInRow: View {
     var body: some View {
         HStack(spacing: 12) {
             if let url = checkIn.photoURL {
-                AsyncImage(url: url) { phase in
+                CachedAsyncImage(url: url) { phase in
                     if case .success(let img) = phase {
                         img.resizable().scaledToFill()
                     } else {

@@ -44,6 +44,14 @@ struct GroundsApp: App {
 
     private func syncProfile() {
         Task {
+            // Claim a unique @username first (once per username; remembered after).
+            let claimedKey = "grounds.claimedUsername"
+            if UserDefaults.standard.string(forKey: claimedKey) != auth.currentUser.username,
+               let unique = await social.claimUsername(userID: auth.currentUser.id,
+                                                       preferred: auth.currentUser.username) {
+                auth.updateUsername(unique)
+                UserDefaults.standard.set(unique, forKey: claimedKey)
+            }
             await social.upsertProfile(
                 userID: auth.currentUser.id, username: auth.currentUser.username,
                 name: auth.currentUser.name, bio: auth.currentUser.bio

@@ -13,7 +13,7 @@ enum AccountDeletion {
 
     private static let db = CKContainer(identifier: "iCloud.coffeeground.Grounds-app1").publicCloudDatabase
 
-    static func deleteAccount(userID: String) async throws {
+    static func deleteAccount(userID: String, username: String) async throws {
         var ids: [CKRecord.ID] = []
 
         // Check-ins, and from them the shops this person could have reviewed or
@@ -52,6 +52,7 @@ enum AccountDeletion {
 
         // The public profile goes last, so a failure part-way leaves it searchable
         // and the person can simply try again.
+        ids.append(CKRecord.ID(recordName: "username_\(username)"))
         ids.append(CKRecord.ID(recordName: "profile_\(userID)"))
 
         try await delete(ids)
@@ -109,7 +110,8 @@ enum AccountDeletion {
         let defaults = UserDefaults.standard
         for key in ["grounds.favoriteShops", "grounds.foundingMember",
                     "grounds.invitePromptSeen", "hiddenReviewerIDs",
-                    "grounds.spotLists", "grounds.tipsGiven"] {
+                    "grounds.spotLists", "grounds.tipsGiven",
+                    "grounds.tourSeen", "grounds.claimedUsername"] {
             defaults.removeObject(forKey: key)
         }
         let avatar = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
