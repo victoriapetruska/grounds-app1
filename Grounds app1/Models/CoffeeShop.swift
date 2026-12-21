@@ -46,8 +46,8 @@ struct CoffeeShop: Identifiable, Codable, Equatable {
     }
 
     var mapItem: MKMapItem {
-        let placemark = MKPlacemark(coordinate: coordinate)
-        let item      = MKMapItem(placemark: placemark)
+        let location  = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+        let item      = MKMapItem(location: location, address: nil)
         item.name     = name
         if let phone  = phoneNumber { item.phoneNumber = phone }
         if let web    = website, let url = URL(string: web) { item.url = url }

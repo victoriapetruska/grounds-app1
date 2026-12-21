@@ -82,7 +82,7 @@ struct MapTabView: View {
                 loc.start()
             }
             // Snap to user's real location the first time GPS locks on
-            .onChange(of: loc.location) { newLocation in
+            .onChange(of: loc.location) { _, newLocation in
                 guard let newLocation, !vm.hasCenteredOnUser else { return }
                 vm.hasCenteredOnUser = true
                 vm.centerOnUser(newLocation)
@@ -90,7 +90,7 @@ struct MapTabView: View {
             // Initial fetch of mock/fallback data on first load
             .task { await vm.fetchNearby() }
             // Programmatic region changes (centering on user) drive the camera
-            .onChange(of: vm.cameraRevision) { _ in
+            .onChange(of: vm.cameraRevision) { _, _ in
                 cameraPosition = .region(vm.mapRegion)
             }
             // User panning updates vm.mapRegion (used for "search this area" + distance calc)
@@ -101,7 +101,7 @@ struct MapTabView: View {
                 }
             }
             // Re-search when user submits a text search
-            .onChange(of: vm.searchText) { query in
+            .onChange(of: vm.searchText) { _, query in
                 guard query.count > 2 else { return }
                 Task { await vm.fetchNearby(region: vm.mapRegion) }
             }
@@ -614,9 +614,9 @@ struct NearbyPanel: View {
         .shadow(color: .black.opacity(state == .hidden ? 0 : 0.12), radius: 12, y: -6)
         .offset(y: panelOffsetY)
         .onAppear { recomputeDisplayedShops() }
-        .onChange(of: shops) { _ in recomputeDisplayedShops() }
-        .onChange(of: sortOption) { _ in recomputeDisplayedShops() }
-        .onChange(of: range) { _ in recomputeDisplayedShops() }
+        .onChange(of: shops) { _, _ in recomputeDisplayedShops() }
+        .onChange(of: sortOption) { _, _ in recomputeDisplayedShops() }
+        .onChange(of: range) { _, _ in recomputeDisplayedShops() }
     }
 }
 

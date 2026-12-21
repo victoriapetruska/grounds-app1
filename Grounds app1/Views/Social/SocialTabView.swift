@@ -329,7 +329,7 @@ struct AddFriendView: View {
                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(G.kraftLine, lineWidth: 1))
                     .textInputAutocapitalization(.never)
                     .padding(.horizontal, 20)
-                    .onChange(of: search) { query in
+                    .onChange(of: search) { _, query in
                         Task { await social.searchUsers(query: query, excludingUserID: auth.currentUser.id) }
                     }
 

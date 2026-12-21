@@ -41,7 +41,7 @@ struct ContentView: View {
                 .background(
                     GeometryReader { geo in
                         Color.clear.onAppear { tabBarHeight = geo.size.height }
-                            .onChange(of: geo.size.height) { tabBarHeight = $0 }
+                            .onChange(of: geo.size.height) { _, h in tabBarHeight = h }
                     }
                 )
         }

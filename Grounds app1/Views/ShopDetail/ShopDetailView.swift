@@ -311,7 +311,7 @@ struct ShopDetailView: View {
         }
         .offset(y: closeOffset)
         .task(id: shop.id) { await loadRealData() }
-        .onChange(of: shop) { favorites.updateIfSaved($0) }
+        .onChange(of: shop) { _, s in favorites.updateIfSaved(s) }
         .sheet(isPresented: $showWriteReview) {
             WriteReviewView(shop: shop)
         }
@@ -731,7 +731,7 @@ struct CheckInConfirmView: View {
             .padding(.vertical, 24)
         }
         .presentationDetents([.height(selectedImage == nil ? 340 : 440)])
-        .onChange(of: selectedItem) { newItem in
+        .onChange(of: selectedItem) { _, newItem in
             Task {
                 if let data = try? await newItem?.loadTransferable(type: Data.self),
                    let image = UIImage(data: data) {

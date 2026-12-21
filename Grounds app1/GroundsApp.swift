@@ -32,7 +32,7 @@ struct GroundsApp: App {
                 store.attach(auth: auth)
                 if auth.isLoggedIn { syncProfile() }
             }
-            .onChange(of: auth.isLoggedIn) { isLoggedIn in
+            .onChange(of: auth.isLoggedIn) { _, isLoggedIn in
                 guard isLoggedIn else { return }
                 syncProfile()
             }
