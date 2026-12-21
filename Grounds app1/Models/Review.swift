@@ -15,6 +15,10 @@ struct Review: Identifiable, Codable {
     var likes: Int
     var isVerifiedVisit: Bool   // user actually checked in
     var isLikedByMe: Bool = false
+    /// Written in Grounds (stored in CloudKit) rather than pulled from Google.
+    var isFromGrounds: Bool = false
+    /// "Cortado", "Pour-over"… — what the reviewer had, if they said.
+    var drink: String? = nil
 
     var timeAgo: String {
         let diff = Calendar.current.dateComponents([.day, .hour, .minute], from: date, to: Date())

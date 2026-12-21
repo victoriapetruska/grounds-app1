@@ -37,12 +37,14 @@ struct SubscriptionView: View {
         }
     }
 
+    // Only features that exist and work. Add a line here when (and only when) a new
+    // Pro perk ships.
     let features: [(icon: String, title: String, subtitle: String)] = [
-        ("crown.fill",         "Unlimited Check-ins",     "Check in as many times as you want"),
-        ("photo.on.rectangle", "Photos & Video Reviews",  "Upload rich media with your reviews"),
-        ("trophy.fill",        "Full Leaderboard Access", "See your global & friend rankings"),
-        ("bell.badge.fill",    "Priority Notifications",  "Never miss a friend's check-in"),
-        ("map.fill",           "Advanced Map Filters",    "Filter by brew method, vibe & more"),
+        ("photo.stack.fill",   "Every shop photo",      "See all of a shop's photos, not just the first 3"),
+        ("photo.on.rectangle", "Photos on your reviews", "Add up to 3 photos when you review a shop"),
+        ("list.bullet",        "Lists",                 "Sort saved spots into your own lists"),
+        ("chart.bar.fill",     "Your coffee stats",     "New shops by month, your regular, your usual order"),
+        ("app.badge.fill",     "App icons",             "Dark roast and stamp red Home Screen icons"),
     ]
 
     var body: some View {
@@ -64,7 +66,7 @@ struct SubscriptionView: View {
                                     Text("Grounds Pro")
                                         .font(G.serif(26, weight: .bold))
                                         .foregroundStyle(G.darkRoast)
-                                    Text("Elevate your coffee journey")
+                                    Text("For people who really like coffee")
                                         .font(G.sans(15))
                                         .foregroundStyle(G.lightRoast)
                                         .multilineTextAlignment(.center)
@@ -144,7 +146,7 @@ struct SubscriptionView: View {
                                         ProgressView().tint(G.parchment)
                                     } else {
                                         Image(systemName: "crown.fill")
-                                        Text("Start \(selectedPlan.rawValue) Plan")
+                                        Text("Start \(selectedPlan.rawValue.lowercased()) plan")
                                             .fontWeight(.bold)
                                     }
                                 }
@@ -170,11 +172,11 @@ struct SubscriptionView: View {
                             }
 
                             HStack(spacing: 16) {
-                                Button("Restore Purchases") { Task { await store.restorePurchases() } }
+                                Button("Restore purchases") { Task { await store.restorePurchases() } }
                                     .font(G.sans(12, weight: .medium))
                                     .foregroundStyle(G.darkRoast.opacity(0.75))
                                 Text("·").foregroundStyle(G.lightRoast)
-                                Button("Privacy Policy") {
+                                Button("Privacy policy") {
                                     if let url = URL(string: "https://joingrounds.app/privacy-policy.html") {
                                         openURL(url)
                                     }
@@ -268,14 +270,14 @@ struct SuccessView: View {
                 Text("Welcome to Pro")
                     .font(G.serif(26, weight: .bold))
                     .foregroundStyle(G.darkRoast)
-                Text("You now have access to all Grounds Pro features. Enjoy the journey.")
+                Text("Thanks for supporting an indie coffee app.")
                     .font(G.sans(15))
                     .foregroundStyle(G.lightRoast)
                     .multilineTextAlignment(.center)
             }
 
             VStack(spacing: 8) {
-                ForEach(["Unlimited check-ins unlocked", "Photo & video reviews unlocked", "Full leaderboard access unlocked"], id: \.self) { perk in
+                ForEach(["Every shop photo", "Photos on your reviews", "Lists, stats and app icons in Profile"], id: \.self) { perk in
                     HStack(spacing: 8) {
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(G.sage)
                         Text(perk).font(G.sans(14)).foregroundStyle(G.darkRoast.opacity(0.8))
@@ -284,7 +286,7 @@ struct SuccessView: View {
             }
 
             Spacer()
-            GButton("Let's Go", icon: "arrow.right") { onDone() }
+            GButton("Back to coffee", icon: "arrow.right") { onDone() }
                 .padding(.horizontal, 40)
                 .padding(.bottom, 40)
         }

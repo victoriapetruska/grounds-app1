@@ -5,13 +5,67 @@ import Combine
 /// visible from Profile independent of whatever MapViewModel happens to have loaded
 /// in its current session. CoffeeShop is already Codable, so we just store full
 /// snapshots (enough to render a row without re-fetching from Yelp/Apple Maps).
+/// A named group of saved spots (a Grounds Pro perk), e.g. "Work-friendly".
+struct SpotList: Identifiable, Codable, Equatable {
+    let id: UUID
+    var name: String
+    var shopIDs: [String]
+}
+
 @MainActor
 class FavoritesStore: ObservableObject {
     @Published private(set) var favorites: [CoffeeShop] = []
+    @Published private(set) var lists: [SpotList] = []
 
     private static let key = "grounds.favoriteShops"
+    static let listsKey = "grounds.spotLists"
 
     init() { load() }
+
+    // MARK: - Lists (Pro)
+
+    @discardableResult
+    func createList(named name: String) -> SpotList? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let list = SpotList(id: UUID(), name: String(trimmed.prefix(40)), shopIDs: [])
+        lists.append(list)
+        saveLists()
+        return list
+    }
+
+    func rename(_ listID: UUID, to name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let i = lists.firstIndex(where: { $0.id == listID }) else { return }
+        lists[i].name = String(trimmed.prefix(40))
+        saveLists()
+    }
+
+    func deleteList(_ listID: UUID) {
+        lists.removeAll { $0.id == listID }
+        saveLists()
+    }
+
+    func isInList(_ shopID: String, _ listID: UUID) -> Bool {
+        lists.first { $0.id == listID }?.shopIDs.contains(shopID) ?? false
+    }
+
+    /// Adding a shop to a list also saves it, so every listed shop shows in Saved spots.
+    func toggle(_ shop: CoffeeShop, inList listID: UUID) {
+        guard let i = lists.firstIndex(where: { $0.id == listID }) else { return }
+        if let j = lists[i].shopIDs.firstIndex(of: shop.id) {
+            lists[i].shopIDs.remove(at: j)
+        } else {
+            if !isFavorited(shop.id) { toggle(shop) }
+            lists[i].shopIDs.insert(shop.id, at: 0)
+        }
+        saveLists()
+    }
+
+    func shops(in listID: UUID) -> [CoffeeShop] {
+        guard let ids = lists.first(where: { $0.id == listID })?.shopIDs else { return [] }
+        return ids.compactMap { id in favorites.first { $0.id == id } }
+    }
 
     func isFavorited(_ shopID: String) -> Bool {
         favorites.contains { $0.id == shopID }
@@ -20,6 +74,7 @@ class FavoritesStore: ObservableObject {
     func toggle(_ shop: CoffeeShop) {
         if let idx = favorites.firstIndex(where: { $0.id == shop.id }) {
             favorites.remove(at: idx)
+            removeFromAllLists(shop.id)
         } else {
             var saved = shop
             saved.isFavorited = true
@@ -41,7 +96,27 @@ class FavoritesStore: ObservableObject {
 
     func remove(_ shopID: String) {
         favorites.removeAll { $0.id == shopID }
+        removeFromAllLists(shopID)
         save()
+    }
+
+    /// Account deletion: forget every saved spot and list.
+    func removeAll() {
+        favorites = []
+        lists = []
+        UserDefaults.standard.removeObject(forKey: Self.key)
+        UserDefaults.standard.removeObject(forKey: Self.listsKey)
+    }
+
+    private func removeFromAllLists(_ shopID: String) {
+        guard lists.contains(where: { $0.shopIDs.contains(shopID) }) else { return }
+        for i in lists.indices { lists[i].shopIDs.removeAll { $0 == shopID } }
+        saveLists()
+    }
+
+    private func saveLists() {
+        guard let data = try? JSONEncoder().encode(lists) else { return }
+        UserDefaults.standard.set(data, forKey: Self.listsKey)
     }
 
     private func load() {
@@ -49,6 +124,10 @@ class FavoritesStore: ObservableObject {
               let decoded = try? JSONDecoder().decode([CoffeeShop].self, from: data)
         else { return }
         favorites = decoded
+        if let listData = UserDefaults.standard.data(forKey: Self.listsKey),
+           let decodedLists = try? JSONDecoder().decode([SpotList].self, from: listData) {
+            lists = decodedLists
+        }
     }
 
     private func save() {

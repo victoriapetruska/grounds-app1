@@ -31,9 +31,15 @@ struct ShopDetailView: View {
     @State private var heroIndex = 0
     @State private var coffeeBarReports: [CoffeeBarReport] = []
     @State private var showEditCoffeeBar = false
+    @State private var groundsReviews: [Review] = []
+    @State private var hasCheckedInHere = false
+    @State private var showNeedsCheckIn = false
+    /// People whose reviews this person chose to hide (Apple's "block" requirement
+    /// for user-posted content). Stored on-device as comma-separated user IDs.
+    @AppStorage("hiddenReviewerIDs") private var hiddenReviewerIDs = ""
 
     private var coffeeBarSummary: CoffeeBarSummary {
-        CoffeeBarSummary(reports: coffeeBarReports, reviewTexts: reviews.map(\.body))
+        CoffeeBarSummary(reports: coffeeBarReports, reviewTexts: (groundsReviews + reviews).map(\.body))
     }
     private var myCoffeeBarReport: CoffeeBarReport {
         coffeeBarReports.first { $0.userID == auth.currentUser.id }
@@ -73,14 +79,49 @@ struct ShopDetailView: View {
     /// Must be within this distance of the shop to check in — prevents faking a visit for leaderboard points.
     static let maxCheckInDistanceMeters: CLLocationDistance = 150
 
+    /// Google's reviews for this shop.
     var reviews: [Review] { vm.currentShopReviews }
-    var hasVisited: Bool { auth.currentUser.visitedShopIDs.contains(shop.id) }
+
+    /// Checked in here at some point (CloudKit) or just now in this session. This is
+    /// what unlocks writing a review and adding Coffee Bar details.
+    var hasVisited: Bool { hasCheckedInHere || didCheckIn }
+
+    private var hiddenReviewers: Set<String> {
+        Set(hiddenReviewerIDs.split(separator: ",").map(String.init))
+    }
+    private var visibleGroundsReviews: [Review] {
+        groundsReviews.filter { !hiddenReviewers.contains($0.userID) }
+    }
+    private var myReview: Review? {
+        groundsReviews.first { $0.userID == auth.currentUser.id }
+    }
 
     private func loadRealData() async {
         async let count = community.checkInCount(forShopID: shop.id)
         async let reports = community.coffeeBarReports(forShopID: shop.id)
+        async let mine = community.hasCheckedIn(userID: auth.currentUser.id, shopID: shop.id)
+        async let written = community.reviews(forShopID: shop.id)
         realCheckInCount = await count
         coffeeBarReports = await reports
+        hasCheckedInHere = await mine
+        groundsReviews = await written
+    }
+
+    private func hideReviews(from userID: String) {
+        var ids = hiddenReviewers
+        ids.insert(userID)
+        hiddenReviewerIDs = ids.sorted().joined(separator: ",")
+    }
+
+    /// Opens a pre-filled email to the support address listed on joingrounds.app.
+    private func report(_ review: Review) {
+        let subject = "Report a review on \(shop.name)"
+        let body = "Review ID: \(review.id)\nWhat's wrong with it:\n"
+        var c = URLComponents()
+        c.scheme = "mailto"
+        c.path = SupportConfig.email
+        c.queryItems = [URLQueryItem(name: "subject", value: subject), URLQueryItem(name: "body", value: body)]
+        if let url = c.url { UIApplication.shared.open(url) }
     }
 
     private func attemptCheckIn() {
@@ -118,6 +159,9 @@ struct ShopDetailView: View {
                                     .background(.ultraThinMaterial, in: Circle())
                             }
                             Spacer()
+                            AddToListButton(shop: shop, isPremium: auth.currentUser.isPremium) {
+                                showSubscription = true
+                            }
                             Button {
                                 favorites.toggle(shop)
                             } label: {
@@ -219,7 +263,7 @@ struct ShopDetailView: View {
                                     style: .outline) {
                                 openDirections()
                             }
-                            GButton(didCheckIn ? "Checked In" : "Check In",
+                            GButton(didCheckIn ? "Checked in" : "Check in",
                                     icon: didCheckIn ? "checkmark" : "mappin.and.ellipse",
                                     style: didCheckIn ? .ghost : .gold) {
                                 if !didCheckIn { attemptCheckIn() }
@@ -240,7 +284,13 @@ struct ShopDetailView: View {
                         // Tab content
                         Group {
                             switch selectedTab {
-                            case 0: ReviewsTab(reviews: reviews, onWrite: { showWriteReview = true })
+                            case 0: ReviewsTab(
+                                        groundsReviews: visibleGroundsReviews,
+                                        googleReviews: reviews,
+                                        myUserID: auth.currentUser.id,
+                                        onReport: report,
+                                        onHide: { hideReviews(from: $0.userID) }
+                                    )
                             case 1: PhotosTab(shop: shop, onPro: { showSubscription = true }, isPremium: auth.currentUser.isPremium,
                                                onOpenPhoto: { photoViewerStart = PhotoViewerStart(index: $0) })
                             default: InfoTab(shop: shop)
@@ -297,9 +347,9 @@ struct ShopDetailView: View {
             // ── Write review button ───────────────────────────────────────────
             if selectedTab == 0 {
                 Button {
-                    hasVisited ? (showWriteReview = true) : (showSubscription = !auth.currentUser.isPremium)
+                    if hasVisited { showWriteReview = true } else { showNeedsCheckIn = true }
                 } label: {
-                    Label("Write a Review", systemImage: "pencil")
+                    Label(myReview == nil ? "Write a review" : "Edit your review", systemImage: "pencil")
                         .font(G.sans(15, weight: .semibold))
                         .foregroundStyle(G.parchment)
                         .padding(14)
@@ -319,8 +369,20 @@ struct ShopDetailView: View {
         .offset(y: closeOffset)
         .task(id: shop.id) { await loadRealData() }
         .onChange(of: shop) { _, s in favorites.updateIfSaved(s) }
-        .sheet(isPresented: $showWriteReview) {
-            WriteReviewView(shop: shop)
+        .sheet(isPresented: $showWriteReview, onDismiss: {
+            Task { groundsReviews = await community.reviews(forShopID: shop.id) }
+        }) {
+            WriteReviewView(
+                shop: shop,
+                existing: myReview,
+                onSave: { await community.saveReview($0, newPhotos: $1) },
+                onDelete: { await community.deleteReview(shopID: shop.id, userID: auth.currentUser.id) }
+            )
+        }
+        .alert("Check in here first", isPresented: $showNeedsCheckIn) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Reviews on Grounds come from people who've been there. Check in at \(shop.name) on your next visit to write one.")
         }
         .sheet(isPresented: $showEditCoffeeBar) {
             EditCoffeeBarView(shopName: shop.name, report: myCoffeeBarReport) { report in
@@ -338,7 +400,7 @@ struct ShopDetailView: View {
         .sheet(isPresented: $showCheckIn) {
             CheckInConfirmView(shop: shop)
         }
-        .alert("Can't Check In", isPresented: Binding(
+        .alert("Can't check in yet", isPresented: Binding(
             get: { checkInBlockedMessage != nil },
             set: { if !$0 { checkInBlockedMessage = nil } }
         )) {
@@ -453,23 +515,44 @@ struct StatPill: View {
 }
 
 struct ReviewsTab: View {
-    let reviews: [Review]
-    let onWrite: () -> Void
+    let groundsReviews: [Review]
+    let googleReviews: [Review]
+    let myUserID: String
+    let onReport: (Review) -> Void
+    let onHide: (Review) -> Void
+
     var body: some View {
-        VStack(spacing: 12) {
-            if reviews.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "star").font(.system(size: 30)).foregroundStyle(G.lightRoast)
-                    Text("No reviews yet").font(G.sans(14)).foregroundStyle(G.lightRoast)
-                    Text("Be the first to leave one").font(G.sans(12)).foregroundStyle(G.lightRoast.opacity(0.75))
+        VStack(alignment: .leading, spacing: 12) {
+            if groundsReviews.isEmpty && googleReviews.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("No reviews yet").font(G.serif(20, weight: .semibold)).foregroundStyle(G.darkRoast)
+                    Text("Check in here and you can write the first one.")
+                        .font(G.sans(15)).foregroundStyle(G.lightRoast)
                 }
-                .frame(maxWidth: .infinity).padding(.vertical, 40)
-            } else {
-                HStack {
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 24)
+            }
+
+            if !groundsReviews.isEmpty {
+                Text("From Grounds visitors")
+                    .font(G.serif(17, weight: .semibold)).foregroundStyle(G.darkRoast)
+                ForEach(groundsReviews) { review in
+                    ReviewCard(review: review,
+                               isMine: review.userID == myUserID,
+                               onReport: { onReport(review) },
+                               onHide: { onHide(review) })
+                }
+            }
+
+            if !googleReviews.isEmpty {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Google reviews")
+                        .font(G.serif(17, weight: .semibold)).foregroundStyle(G.darkRoast)
                     Spacer()
                     GoogleMapsAttribution()
                 }
-                ForEach(reviews) { review in ReviewCard(review: review) }
+                .padding(.top, groundsReviews.isEmpty ? 0 : 12)
+                ForEach(googleReviews) { review in ReviewCard(review: review) }
             }
         }
     }
@@ -477,39 +560,76 @@ struct ReviewsTab: View {
 
 struct ReviewCard: View {
     let review: Review
-    @State private var liked = false
+    var isMine = false
+    var onReport: (() -> Void)? = nil
+    var onHide: (() -> Void)? = nil
+    @State private var viewerStart: PhotoViewerStart?
+
     var body: some View {
         PaperCard {
             VStack(alignment: .leading, spacing: 10) {
-                HStack {
+                HStack(alignment: .top) {
                     AvatarView(name: review.userName, size: 36)
                     VStack(alignment: .leading, spacing: 2) {
-                        HStack {
-                            Text(review.userName).font(G.sans(14, weight: .semibold)).foregroundStyle(G.darkRoast)
-                            if review.isVerifiedVisit {
-                                Image(systemName: "checkmark.seal.fill").font(.system(size: 11)).foregroundStyle(G.sage)
+                        HStack(spacing: 4) {
+                            Text(isMine ? "You" : review.userName)
+                                .font(G.sans(14, weight: .semibold)).foregroundStyle(G.darkRoast)
+                            if review.isFromGrounds {
+                                Image(systemName: "checkmark.seal.fill")
+                                    .font(.system(size: 11)).foregroundStyle(G.sage)
+                                    .accessibilityLabel("Checked in here")
                             }
                         }
-                        Text(review.timeAgo).font(G.mono(11)).foregroundStyle(G.lightRoast)
+                        Text(review.isFromGrounds ? "Checked in · \(review.timeAgo)" : review.timeAgo)
+                            .font(G.sans(12)).foregroundStyle(G.lightRoast)
                     }
                     Spacer()
                     StarRow(rating: review.rating, size: 11)
-                }
-                if !review.title.isEmpty {
-                    Text(review.title).font(G.sans(14, weight: .semibold)).foregroundStyle(G.darkRoast)
-                }
-                Text(review.body).font(G.sans(13)).foregroundStyle(G.darkRoast.opacity(0.8)).lineLimit(4)
-                HStack {
-                    Spacer()
-                    Button {
-                        liked.toggle()
-                    } label: {
-                        Label("\(review.likes + (liked ? 1 : 0))", systemImage: liked ? "heart.fill" : "heart")
-                            .font(G.sans(12, weight: .medium))
-                            .foregroundStyle(liked ? G.stampRed : G.lightRoast)
+                    if review.isFromGrounds && !isMine, let onReport, let onHide {
+                        Menu {
+                            Button("Report review", systemImage: "flag", action: onReport)
+                            Button("Hide reviews from this person", systemImage: "eye.slash", role: .destructive, action: onHide)
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(G.lightRoast)
+                                .frame(width: 28, height: 24)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel("More options")
                     }
                 }
+                if !review.title.isEmpty {
+                    Text(review.title).font(G.sans(15, weight: .semibold)).foregroundStyle(G.darkRoast)
+                }
+                Text(review.body).font(G.sans(15)).foregroundStyle(G.darkRoast.opacity(0.85)).lineLimit(6)
+                if !review.photoURLs.isEmpty {
+                    HStack(spacing: 8) {
+                        ForEach(review.photoURLs.indices, id: \.self) { i in
+                            AsyncImage(url: URL(string: review.photoURLs[i])) { phase in
+                                if case .success(let img) = phase {
+                                    img.resizable().scaledToFill()
+                                } else {
+                                    G.kraftLine.opacity(0.5)
+                                }
+                            }
+                            .frame(width: 84, height: 84)
+                            .clipShape(RoundedRectangle(cornerRadius: G.Radius.small))
+                            .contentShape(Rectangle())
+                            .onTapGesture { viewerStart = PhotoViewerStart(index: i) }
+                        }
+                    }
+                    .accessibilityLabel(review.photoURLs.count == 1 ? "1 photo" : "\(review.photoURLs.count) photos")
+                }
+                if let drink = review.drink {
+                    Label("Had a \(drink.lowercased())", systemImage: "cup.and.saucer.fill")
+                        .font(G.sans(12, weight: .medium))
+                        .foregroundStyle(G.lightRoast)
+                }
             }
+        }
+        .fullScreenCover(item: $viewerStart) { start in
+            PhotoViewer(photos: review.photoURLs, startIndex: start.index, isFromGoogle: false)
         }
     }
 }
@@ -576,10 +696,10 @@ struct PhotosTab: View {
             }
 
             if !isPremium {
-                Text("Unlock all photos & video reviews with Grounds Pro")
+                Text("See every photo of every shop with Grounds Pro")
                     .font(G.sans(13)).foregroundStyle(G.lightRoast)
                     .multilineTextAlignment(.center).padding(.top, 4)
-                GButton("Unlock Pro", icon: "crown.fill", style: .gold, action: onPro)
+                GButton("See Grounds Pro", icon: "crown.fill", style: .gold, action: onPro)
             }
         }
     }
@@ -707,7 +827,7 @@ struct CheckInConfirmView: View {
                 // The stamp landing — the signature check-in moment
                 StampMark(symbol: String(shop.name.prefix(1)).uppercased(), size: 90, rotation: -6)
 
-                Text("Checked In").font(G.serif(26, weight: .bold)).foregroundStyle(G.darkRoast)
+                Text("Checked in").font(G.serif(26, weight: .bold)).foregroundStyle(G.darkRoast)
                 Text(shop.name).font(G.sans(17)).foregroundStyle(G.darkRoast.opacity(0.8))
 
                 if let selectedImage {
@@ -719,7 +839,7 @@ struct CheckInConfirmView: View {
                     PhotosPicker(selection: $selectedItem, matching: .images) {
                         VStack(spacing: 6) {
                             Image(systemName: "camera.fill").font(.system(size: 22))
-                            Text("Add a Photo").font(G.sans(12, weight: .medium))
+                            Text("Add a photo").font(G.sans(12, weight: .medium))
                         }
                         .foregroundStyle(G.lightRoast)
                         .frame(width: 90, height: 90)
@@ -782,11 +902,14 @@ struct PhotoViewerStart: Identifiable {
 /// Swipeable full-screen photos, opened by tapping the hero image or a photo in the grid.
 struct PhotoViewer: View {
     let photos: [String]
+    /// Google's photos carry Google's attribution; visitors' review photos don't.
+    var isFromGoogle = true
     @State private var index: Int
     @Environment(\.dismiss) private var dismiss
 
-    init(photos: [String], startIndex: Int) {
+    init(photos: [String], startIndex: Int, isFromGoogle: Bool = true) {
         self.photos = photos
+        self.isFromGoogle = isFromGoogle
         _index = State(initialValue: min(max(0, startIndex), max(0, photos.count - 1)))
     }
 
@@ -835,7 +958,7 @@ struct PhotoViewer: View {
                             .lineLimit(1)
                         }
                     }
-                    GoogleMapsAttribution(onDark: true)
+                    if isFromGoogle { GoogleMapsAttribution(onDark: true) }
                 }
                 .padding(.leading, 20)
                 .padding(.bottom, 12)

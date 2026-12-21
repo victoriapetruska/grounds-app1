@@ -183,6 +183,177 @@ class CommunityService: ObservableObject {
         }
     }
 
+    // MARK: - Coffee stats (Pro)
+
+    /// Everything the stats screen shows, computed from this person's real check-ins
+    /// (every page of them) plus the drinks named in their own reviews.
+    func coffeeStats(userID: String) async throws -> CoffeeStats {
+        let query = CKQuery(recordType: Self.recordType, predicate: NSPredicate(format: "userID == %@", userID))
+        let keys = ["shopID", "shopName", "timestamp", "hasPhoto"]
+        var (results, cursor) = try await publicDB.records(
+            matching: query, desiredKeys: keys, resultsLimit: CKQueryOperation.maximumResults)
+        var records = results.compactMap { try? $1.get() }
+        while let next = cursor {
+            (results, cursor) = try await publicDB.records(
+                continuingMatchFrom: next, desiredKeys: keys, resultsLimit: CKQueryOperation.maximumResults)
+            records += results.compactMap { try? $1.get() }
+        }
+
+        let visits: [CoffeeStats.Visit] = records.compactMap { r in
+            guard let shopID = r["shopID"] as? String, let date = r["timestamp"] as? Date else { return nil }
+            return .init(shopID: shopID, shopName: r["shopName"] as? String ?? "A coffee shop",
+                         date: date, hasPhoto: (r["hasPhoto"] as? Int ?? 0) == 1)
+        }
+
+        // Reviews need a check-in and have predictable record names, so the drinks
+        // can be fetched directly without another index.
+        let reviewIDs = Set(visits.map(\.shopID)).map(Self.reviewRecordIDForStats(userID: userID))
+        var drinks: [String] = []
+        if !reviewIDs.isEmpty,
+           let fetched = try? await publicDB.records(for: reviewIDs, desiredKeys: ["drink"]) {
+            drinks = fetched.values.compactMap { try? $0.get() }.compactMap { $0["drink"] as? String }
+        }
+        return CoffeeStats(visits: visits, drinks: drinks)
+    }
+
+    private static func reviewRecordIDForStats(userID: String) -> (String) -> CKRecord.ID {
+        { shopID in CKRecord.ID(recordName: "review_\(shopID)_\(userID)") }
+    }
+
+    // MARK: - Reviews (written in Grounds, stored in CloudKit)
+
+    private static let reviewRecordType = "ShopReview"
+
+    /// One review per person per shop: a fixed record name means posting again
+    /// updates your review instead of adding a second one. Public-database records
+    /// can only be changed or deleted by the person who created them.
+    private static func reviewRecordID(shopID: String, userID: String) -> CKRecord.ID {
+        CKRecord.ID(recordName: "review_\(shopID)_\(userID)")
+    }
+
+    /// Every Grounds review for a shop, newest first. Needs `shopID` marked
+    /// Queryable on the ShopReview record type in the CloudKit Dashboard.
+    func reviews(forShopID shopID: String) async -> [Review] {
+        let query = CKQuery(recordType: Self.reviewRecordType,
+                            predicate: NSPredicate(format: "shopID == %@", shopID))
+        do {
+            let (results, _) = try await publicDB.records(matching: query, resultsLimit: 200)
+            return results.compactMap { id, result -> Review? in
+                guard let r = try? result.get(),
+                      let userID = r["userID"] as? String,
+                      let body = r["body"] as? String else { return nil }
+                return Review(
+                    id: id.recordName,
+                    shopID: shopID,
+                    userID: userID,
+                    userName: r["userName"] as? String ?? "Grounds member",
+                    userAvatar: nil,
+                    rating: Double(r["rating"] as? Int64 ?? 0),
+                    title: r["title"] as? String ?? "",
+                    body: body,
+                    photoURLs: (r["photos"] as? [CKAsset] ?? []).compactMap { $0.fileURL?.absoluteString },
+                    videoURL: nil,
+                    date: r["timestamp"] as? Date ?? r.creationDate ?? Date(),
+                    likes: 0,
+                    isVerifiedVisit: true,   // only people who checked in can post one
+                    isFromGrounds: true,
+                    drink: r["drink"] as? String
+                )
+            }
+            .sorted { $0.date > $1.date }
+        } catch {
+            if !Self.isMissingRecordType(error) {
+                print("[Grounds] Couldn't load reviews: \(error)")
+            }
+            return []
+        }
+    }
+
+    /// - Parameter newPhotos: nil keeps the review's current photos; an empty array
+    ///   removes them; otherwise they replace them (up to 3, a Pro perk).
+    func saveReview(_ review: Review, newPhotos: [UIImage]? = nil) async -> Bool {
+        guard await isICloudAvailable() else {
+            errorMessage = "Sign in to iCloud in Settings to post reviews."
+            return false
+        }
+        let id = Self.reviewRecordID(shopID: review.shopID, userID: review.userID)
+        do {
+            let record = (try? await publicDB.record(for: id))
+                ?? CKRecord(recordType: Self.reviewRecordType, recordID: id)
+            record["shopID"]    = review.shopID
+            record["userID"]    = review.userID
+            record["userName"]  = review.userName
+            record["rating"]    = Int64(review.rating)
+            record["title"]     = review.title.isEmpty ? nil : review.title
+            record["body"]      = review.body
+            record["drink"]     = review.drink
+            record["timestamp"] = Date()
+            var tempFiles: [URL] = []
+            if let newPhotos {
+                let assets: [CKAsset] = newPhotos.prefix(3).compactMap { image in
+                    guard let data = Self.reviewPhotoData(image) else { return nil }
+                    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".jpg")
+                    guard (try? data.write(to: url)) != nil else { return nil }
+                    tempFiles.append(url)
+                    return CKAsset(fileURL: url)
+                }
+                record["photos"] = assets.isEmpty ? nil : assets
+            }
+            defer { tempFiles.forEach { try? FileManager.default.removeItem(at: $0) } }
+            _ = try await publicDB.save(record)
+            errorMessage = nil
+            return true
+        } catch {
+            errorMessage = FriendlyError.message(error, couldnt: "post your review")
+            return false
+        }
+    }
+
+    /// Long edge 1600px, JPEG: sharp on any iPhone, small enough to load quickly.
+    private static func reviewPhotoData(_ image: UIImage) -> Data? {
+        let longEdge = max(image.size.width, image.size.height)
+        let scale = min(1, 1600 / max(longEdge, 1))
+        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+        return resized.jpegData(compressionQuality: 0.75)
+    }
+
+    func deleteReview(shopID: String, userID: String) async -> Bool {
+        do {
+            _ = try await publicDB.deleteRecord(withID: Self.reviewRecordID(shopID: shopID, userID: userID))
+            errorMessage = nil
+            return true
+        } catch {
+            errorMessage = FriendlyError.message(error, couldnt: "delete your review")
+            return false
+        }
+    }
+
+    /// Whether this person has ever checked in at this shop: the gate for reviewing
+    /// it and for adding Coffee Bar details. Uses the same indexed fields as
+    /// `checkInCount` and `fetchCheckIns`.
+    func hasCheckedIn(userID: String, shopID: String) async -> Bool {
+        let predicate = NSPredicate(format: "userID == %@ AND shopID == %@", userID, shopID)
+        let query = CKQuery(recordType: Self.recordType, predicate: predicate)
+        do {
+            let (results, _) = try await publicDB.records(matching: query, desiredKeys: [], resultsLimit: 1)
+            return !results.isEmpty
+        } catch {
+            return false
+        }
+    }
+
+    /// Before the record type exists in the schema, queries fail with "did not find
+    /// record type". That just means "no reviews yet", not an error to show.
+    private static func isMissingRecordType(_ error: Error) -> Bool {
+        (error as? CKError)?.code == .unknownItem
+            || error.localizedDescription.contains("did not find record type")
+    }
+
     func checkInCount(forShopID shopID: String) async -> Int {
         let predicate = NSPredicate(format: "shopID == %@", shopID)
         let query = CKQuery(recordType: Self.recordType, predicate: predicate)
@@ -309,7 +480,7 @@ class CommunityService: ObservableObject {
     }
 
     /// Consecutive days ending today or yesterday (a streak stays "active" the day after a visit).
-    private static func currentStreak(fromDays days: Set<Date>, calendar: Calendar, today: Date) -> Int {
+    static func currentStreak(fromDays days: Set<Date>, calendar: Calendar, today: Date) -> Int {
         var streak = 0
         var cursor = calendar.startOfDay(for: today)
         if !days.contains(cursor) {
@@ -327,7 +498,7 @@ class CommunityService: ObservableObject {
     }
 
     /// Longest run of consecutive days anywhere in the history.
-    private static func longestStreak(fromDays days: Set<Date>, calendar: Calendar) -> Int {
+    static func longestStreak(fromDays days: Set<Date>, calendar: Calendar) -> Int {
         guard !days.isEmpty else { return 0 }
         let sorted = days.sorted()
         var longest = 1

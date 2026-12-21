@@ -18,6 +18,12 @@ struct ProfileTabView: View {
     @StateObject private var savedDetailVM = MapViewModel()
     @StateObject private var loc = LocationService()
     @State private var openSavedShop: CoffeeShop?
+    @State private var confirmDeleteAccount = false
+    @State private var selectedListID: UUID?
+    @State private var showStats = false
+    @State private var showIconPicker = false
+    @State private var isDeletingAccount = false
+    @State private var deleteAccountError: String?
     @Environment(\.tabBarHeight) private var tabBarClearance
     @Environment(\.selectTab) private var selectTab
 
@@ -27,6 +33,14 @@ struct ProfileTabView: View {
     }
 
     var user: User { auth.currentUser }
+
+    /// Saved spots, narrowed to the chosen list (Pro), or all of them.
+    private var shownSpots: [CoffeeShop] {
+        guard let id = selectedListID, favorites.lists.contains(where: { $0.id == id }) else {
+            return favorites.favorites
+        }
+        return favorites.shops(in: id)
+    }
 
     private var appVersion: String {
         let info = Bundle.main.infoDictionary
@@ -53,7 +67,23 @@ struct ProfileTabView: View {
         // enrichShop only updates shops already in the VM's list.
         savedDetailVM.shops = [shop]
         savedDetailVM.selectShop(shop)
-        withAnimation(.easeInOut(duration: 0.28)) { openSavedShop = shop }
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) { openSavedShop = shop }
+    }
+
+    private func deleteAccount() {
+        isDeletingAccount = true
+        Task {
+            do {
+                try await AccountDeletion.deleteAccount(userID: user.id)
+                favorites.removeAll()
+                avatarImage = nil
+                isDeletingAccount = false
+                auth.finishAccountDeletion()
+            } catch {
+                isDeletingAccount = false
+                deleteAccountError = FriendlyError.advice(for: error) + " Some of your data may already be deleted. Try again to finish."
+            }
+        }
     }
 
     private func loadAvatarFromDisk() {
@@ -222,12 +252,30 @@ struct ProfileTabView: View {
                             .padding(.horizontal, 20)
                         }
 
-                        // ── Saved spots ───────────────────────────────────────────
+                        // ── Coffee stats (Pro) ──────────────────────────────────
+                        if !myCheckIns.isEmpty {
+                            CoffeeStatsCard(isPremium: user.isPremium) {
+                                if user.isPremium { showStats = true } else { showSubscription = true }
+                            }
+                            .padding(.horizontal, 20)
+                        }
+
+                        // ── Saved spots (with Pro lists) ──────────────────────────
                         if !favorites.favorites.isEmpty {
                             VStack(alignment: .leading, spacing: 10) {
-                                PaperSectionHeader("Saved spots", subtitle: "\(favorites.favorites.count) saved")
+                                PaperSectionHeader("Saved spots", subtitle: "\(shownSpots.count) saved")
+                                SpotListChips(selection: $selectedListID, isPremium: user.isPremium) {
+                                    showSubscription = true
+                                }
                                 VStack(spacing: 8) {
-                                    ForEach(favorites.favorites) { shop in
+                                    if shownSpots.isEmpty {
+                                        Text("Nothing in this list yet. Open a shop and tap the list button next to the heart.")
+                                            .font(G.sans(13))
+                                            .foregroundStyle(G.lightRoast)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            .padding(.vertical, 8)
+                                    }
+                                    ForEach(shownSpots) { shop in
                                         SavedSpotRow(shop: shop) {
                                             favorites.remove(shop.id)
                                         }
@@ -251,6 +299,21 @@ struct ProfileTabView: View {
 
                         // ── Settings: every row does something real ──────────────
                         VStack(spacing: 1) {
+                            Button {
+                                if user.isPremium { showIconPicker = true } else { showSubscription = true }
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "app.badge.fill").foregroundStyle(G.stampRed).frame(width: 22)
+                                    Text("App icon").font(G.sans(15)).foregroundStyle(G.darkRoast)
+                                    Spacer()
+                                    Image(systemName: user.isPremium ? "chevron.right" : "crown.fill")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundStyle(user.isPremium ? G.lightRoast : G.stampRed)
+                                }
+                                .padding(16)
+                                .background(G.kraft)
+                            }
+                            .buttonStyle(.pressable)
                             PaperLinkRow(icon: "questionmark.circle.fill", label: "Help & feedback",
                                          url: "https://joingrounds.app/support.html")
                             PaperLinkRow(icon: "hand.raised.fill", label: "Privacy policy",
@@ -275,6 +338,11 @@ struct ProfileTabView: View {
                         .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
                         .padding(.horizontal, 20)
 
+                        Button("Delete account", role: .destructive) { confirmDeleteAccount = true }
+                            .font(G.sans(15))
+                            .foregroundStyle(G.stampRed)
+                            .disabled(isDeletingAccount)
+
                         Text(appVersion)
                             .font(G.sans(12))
                             .foregroundStyle(G.lightRoast)
@@ -284,16 +352,42 @@ struct ProfileTabView: View {
                 }
             }
             .sheet(isPresented: $showSubscription) { SubscriptionView() }
+            .sheet(isPresented: $showStats) { CoffeeStatsView(userID: user.id) }
+            .sheet(isPresented: $showIconPicker) { AppIconPicker().presentationDetents([.medium]) }
+            .confirmationDialog("Delete your Grounds account?", isPresented: $confirmDeleteAccount, titleVisibility: .visible) {
+                Button("Delete account", role: .destructive) { deleteAccount() }
+            } message: {
+                Text("This permanently deletes your profile, check-ins and photos, reviews, Coffee Bar notes, friend requests and battles. It can't be undone. To also stop using Sign in with Apple for Grounds, go to Settings › your name › Sign-In & Security.")
+            }
+            .alert("Couldn't delete your account", isPresented: Binding(
+                get: { deleteAccountError != nil },
+                set: { if !$0 { deleteAccountError = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(deleteAccountError ?? "")
+            }
+            .overlay {
+                if isDeletingAccount {
+                    ZStack {
+                        G.parchment.opacity(0.85).ignoresSafeArea()
+                        VStack(spacing: 12) {
+                            ProgressView().tint(G.darkRoast)
+                            Text("Deleting your account…").font(G.sans(15)).foregroundStyle(G.darkRoast)
+                        }
+                    }
+                }
+            }
         }
         .overlay {
             // Same inline, non-draggable shop page as the map tab.
             if let shop = openSavedShop {
                 ShopDetailView(initialShop: shop, vm: savedDetailVM, userLocation: loc.location) {
-                    withAnimation(.easeInOut(duration: 0.28)) { openSavedShop = nil }
+                    withAnimation(.spring(response: 0.36, dampingFraction: 0.92)) { openSavedShop = nil }
                 }
                 .padding(.bottom, tabBarClearance)
                 .ignoresSafeArea(edges: .bottom)
-                .transition(.move(edge: .trailing))
+                .transition(.move(edge: .bottom))
             }
         }
         .onAppear { loadAvatarFromDisk() }
@@ -498,7 +592,7 @@ struct PaperProUpsellBanner: View {
                     Text("Upgrade to Grounds Pro")
                         .font(G.sans(14, weight: .semibold))
                         .foregroundStyle(G.darkRoast)
-                    Text("Unlimited check-ins, photo & video reviews")
+                    Text("Every shop photo, review photos, lists, stats and app icons")
                         .font(G.sans(13))
                         .foregroundStyle(G.lightRoast)
                 }

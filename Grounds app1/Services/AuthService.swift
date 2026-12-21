@@ -105,6 +105,16 @@ class AuthService: NSObject, ObservableObject {
         }
     }
 
+    /// After AccountDeletion succeeds: forget the session and the profile entirely,
+    /// and return to the welcome screen.
+    func finishAccountDeletion() {
+        clearStoredSession()
+        withAnimation(.easeInOut(duration: 0.3)) {
+            currentUser = .guest
+            isLoggedIn = false
+        }
+    }
+
     private func clearStoredSession() {
         defaults.removeObject(forKey: appleUserIDKey)
         defaults.removeObject(forKey: storedUserKey)
