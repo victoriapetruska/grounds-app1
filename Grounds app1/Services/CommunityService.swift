@@ -134,6 +134,55 @@ class CommunityService: ObservableObject {
     }
 
     /// Real check-in count for a shop, straight from CloudKit — never a made-up number.
+    // MARK: - Coffee Bar (visitor-reported machine, syrups, etc.)
+
+    private static let coffeeBarRecordType = "CoffeeBarReport"
+
+    /// All visitors' reports for a shop. Needs `shopID` marked Queryable on the
+    /// CoffeeBarReport record type in the CloudKit Dashboard before production,
+    /// same as CheckIn.
+    func coffeeBarReports(forShopID shopID: String) async -> [CoffeeBarReport] {
+        let query = CKQuery(recordType: Self.coffeeBarRecordType,
+                            predicate: NSPredicate(format: "shopID == %@", shopID))
+        do {
+            let (results, _) = try await publicDB.records(matching: query, resultsLimit: 200)
+            return results.compactMap { _, result in
+                guard let r = try? result.get(), let userID = r["userID"] as? String else { return nil }
+                return CoffeeBarReport(
+                    shopID: shopID, userID: userID,
+                    machine: r["machine"] as? String,
+                    houseSyrups: (r["houseSyrups"] as? Int64).map { $0 != 0 },
+                    roastsInHouse: (r["roastsInHouse"] as? Int64).map { $0 != 0 },
+                    pourOver: (r["pourOver"] as? Int64).map { $0 != 0 }
+                )
+            }
+        } catch {
+            return []
+        }
+    }
+
+    /// One report per user per shop (fixed record name), so editing replaces your
+    /// earlier answer instead of stacking votes.
+    func saveCoffeeBarReport(_ report: CoffeeBarReport) async -> Bool {
+        let id = CKRecord.ID(recordName: "coffeebar_\(report.shopID)_\(report.userID)")
+        do {
+            let record = (try? await publicDB.record(for: id))
+                ?? CKRecord(recordType: Self.coffeeBarRecordType, recordID: id)
+            record["shopID"] = report.shopID
+            record["userID"] = report.userID
+            record["machine"] = report.machine
+            record["houseSyrups"] = report.houseSyrups.map { Int64($0 ? 1 : 0) }
+            record["roastsInHouse"] = report.roastsInHouse.map { Int64($0 ? 1 : 0) }
+            record["pourOver"] = report.pourOver.map { Int64($0 ? 1 : 0) }
+            record["timestamp"] = Date()
+            _ = try await publicDB.save(record)
+            return true
+        } catch {
+            errorMessage = "Couldn't save coffee details: \(error.localizedDescription)"
+            return false
+        }
+    }
+
     func checkInCount(forShopID shopID: String) async -> Int {
         let predicate = NSPredicate(format: "shopID == %@", shopID)
         let query = CKQuery(recordType: Self.recordType, predicate: predicate)

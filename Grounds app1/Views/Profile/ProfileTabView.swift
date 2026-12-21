@@ -115,6 +115,9 @@ struct ProfileTabView: View {
                                 Text("@\(user.username)")
                                     .font(G.mono(13))
                                     .foregroundStyle(G.lightRoast)
+                                if social.isFoundingMember {
+                                    FoundingMemberBadge().padding(.top, 2)
+                                }
 
                                 if editBio {
                                     HStack(spacing: 8) {
@@ -383,12 +386,7 @@ struct SavedSpotRow: View {
                     .font(G.sans(14, weight: .semibold))
                     .foregroundStyle(G.darkRoast)
                     .lineLimit(1)
-                HStack(spacing: 4) {
-                    Image(systemName: "star.fill").font(.system(size: 10)).foregroundStyle(G.stampRed)
-                    Text(String(format: "%.1f", shop.rating)).font(G.mono(11)).foregroundStyle(G.darkRoast)
-                    Text("·").foregroundStyle(G.lightRoast)
-                    Text(shop.priceString).font(G.mono(11)).foregroundStyle(G.lightRoast)
-                }
+                RatingPriceLabel(shop: shop, fontSize: 11)
                 Text(shop.address)
                     .font(G.sans(11))
                     .foregroundStyle(G.lightRoast)

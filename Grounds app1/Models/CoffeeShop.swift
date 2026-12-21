@@ -8,9 +8,9 @@ struct CoffeeShop: Identifiable, Codable, Equatable {
     let address: String
     let latitude: Double
     let longitude: Double
-    let rating: Double
+    let rating: Double?          // nil = Google has no rating yet (never invented)
     let reviewCount: Int
-    let priceLevel: Int          // 1–4 ($–$$$$)
+    let priceLevel: Int?         // 1–4 ($–$$$$); nil = Google doesn't say
     let tags: [String]
     let hours: [String: String]  // "Monday": "7AM–8PM"
     let photos: [String]         // Direct URLs (Google Photos or placeholder)
@@ -30,7 +30,7 @@ struct CoffeeShop: Identifiable, Codable, Equatable {
         CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
     }
 
-    var priceString: String { String(repeating: "$", count: max(1, priceLevel)) }
+    var priceString: String? { priceLevel.map { String(repeating: "$", count: max(1, $0)) } }
 
     var todayHours: String {
         let days = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"]

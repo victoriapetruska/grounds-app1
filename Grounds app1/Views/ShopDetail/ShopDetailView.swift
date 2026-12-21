@@ -29,6 +29,16 @@ struct ShopDetailView: View {
     @State private var realCheckInCount = 0
     @State private var photoViewerStart: PhotoViewerStart?
     @State private var heroIndex = 0
+    @State private var coffeeBarReports: [CoffeeBarReport] = []
+    @State private var showEditCoffeeBar = false
+
+    private var coffeeBarSummary: CoffeeBarSummary {
+        CoffeeBarSummary(reports: coffeeBarReports, reviewTexts: reviews.map(\.body))
+    }
+    private var myCoffeeBarReport: CoffeeBarReport {
+        coffeeBarReports.first { $0.userID == auth.currentUser.id }
+            ?? CoffeeBarReport(shopID: shop.id, userID: auth.currentUser.id)
+    }
 
     /// True when there are photos beyond the free limit, so the carousel ends with a
     /// "See all photos with Pro" card.
@@ -63,11 +73,14 @@ struct ShopDetailView: View {
     /// Must be within this distance of the shop to check in — prevents faking a visit for leaderboard points.
     static let maxCheckInDistanceMeters: CLLocationDistance = 150
 
-    var reviews: [Review] { shop.placeID != nil ? vm.currentShopReviews : MockData.reviews(for: shop.id) }
+    var reviews: [Review] { vm.currentShopReviews }
     var hasVisited: Bool { auth.currentUser.visitedShopIDs.contains(shop.id) }
 
     private func loadRealData() async {
-        realCheckInCount = await community.checkInCount(forShopID: shop.id)
+        async let count = community.checkInCount(forShopID: shop.id)
+        async let reports = community.coffeeBarReports(forShopID: shop.id)
+        realCheckInCount = await count
+        coffeeBarReports = await reports
     }
 
     private func attemptCheckIn() {
@@ -129,29 +142,39 @@ struct ShopDetailView: View {
                                     .font(G.serif(23, weight: .bold))
                                     .foregroundStyle(G.darkRoast)
                                 HStack(spacing: 6) {
-                                    StarRow(rating: shop.rating)
-                                    Text("(\(shop.reviewCount))")
-                                        .font(G.mono(12))
-                                        .foregroundStyle(G.lightRoast)
+                                    if let rating = shop.rating {
+                                        StarRow(rating: rating)
+                                        Text("(\(shop.reviewCount))")
+                                            .font(G.mono(12))
+                                            .foregroundStyle(G.lightRoast)
+                                    } else {
+                                        Text("No rating yet")
+                                            .font(G.mono(12))
+                                            .foregroundStyle(G.lightRoast)
+                                    }
                                 }
                             }
                             Spacer()
                             VStack(alignment: .trailing, spacing: 4) {
-                                Text(shop.priceString)
-                                    .font(G.serif(17, weight: .bold))
-                                    .foregroundStyle(G.darkRoast)
+                                if let price = shop.priceString {
+                                    Text(price)
+                                        .font(G.serif(17, weight: .bold))
+                                        .foregroundStyle(G.darkRoast)
+                                }
                                 Text(shop.isOpenNow ? "Open Now" : "Closed")
                                     .font(G.sans(12, weight: .medium))
                                     .foregroundStyle(shop.isOpenNow ? G.sage : G.stampRed)
                             }
                         }
 
-                        // Tags
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 6) {
-                                ForEach(shop.tags, id: \.self) { tag in
-                                    TagChip(label: tag.capitalized,
-                                            icon: iconFor(tag: tag))
+                        // Tags (real ones only — often none)
+                        if !shop.tags.isEmpty {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 6) {
+                                    ForEach(shop.tags, id: \.self) { tag in
+                                        TagChip(label: tag.capitalized,
+                                                icon: iconFor(tag: tag))
+                                    }
                                 }
                             }
                         }
@@ -175,6 +198,14 @@ struct ShopDetailView: View {
                             Text(shop.address)
                                 .font(G.sans(14))
                                 .foregroundStyle(G.darkRoast.opacity(0.8))
+                        }
+
+                        // Coffee Bar — only when there's something to show, or
+                        // when this user has visited and can add details.
+                        if !coffeeBarSummary.isEmpty || hasVisited {
+                            CoffeeBarCard(summary: coffeeBarSummary, canEdit: hasVisited) {
+                                showEditCoffeeBar = true
+                            }
                         }
 
                         // Action buttons
@@ -283,6 +314,13 @@ struct ShopDetailView: View {
         .onChange(of: shop) { favorites.updateIfSaved($0) }
         .sheet(isPresented: $showWriteReview) {
             WriteReviewView(shop: shop)
+        }
+        .sheet(isPresented: $showEditCoffeeBar) {
+            EditCoffeeBarView(shopName: shop.name, report: myCoffeeBarReport) { report in
+                let ok = await community.saveCoffeeBarReport(report)
+                if ok { coffeeBarReports = await community.coffeeBarReports(forShopID: shop.id) }
+                return ok
+            }
         }
         .fullScreenCover(item: $photoViewerStart) { start in
             PhotoViewer(photos: viewablePhotos, startIndex: start.index)

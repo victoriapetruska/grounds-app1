@@ -44,6 +44,28 @@ class SocialService: ObservableObject {
     /// Shown as an alert when an opened invite can't be used.
     @Published var inviteError: String?
 
+    // MARK: Founding Member goal
+    /// People who actually joined through this user's invite link (verifiable, unlike
+    /// "invites sent": iOS doesn't tell apps whether a shared link was really sent).
+    @Published private(set) var invitesJoinedCount = 0
+    static let foundingMemberGoal = 5
+    private static let foundingMemberKey = "grounds.foundingMember"
+    private static let invitePromptSeenKey = "grounds.invitePromptSeen"
+
+    /// Sticky once earned, so the badge never disappears if a friend later leaves.
+    var isFoundingMember: Bool {
+        invitesJoinedCount >= Self.foundingMemberGoal
+            || UserDefaults.standard.bool(forKey: Self.foundingMemberKey)
+    }
+
+    /// The "Invite 5 coffee lovers" screen shows once after sign-up; skippable.
+    var shouldShowInvitePrompt: Bool {
+        !UserDefaults.standard.bool(forKey: Self.invitePromptSeenKey) && !isFoundingMember
+    }
+    func markInvitePromptSeen() {
+        UserDefaults.standard.set(true, forKey: Self.invitePromptSeenKey)
+    }
+
     private let container = CKContainer(identifier: "iCloud.coffeeground.Grounds-app1")
     private var publicDB: CKDatabase { container.publicCloudDatabase }
 
@@ -118,7 +140,7 @@ class SocialService: ObservableObject {
     /// Hosted on the same GitHub Pages site as the privacy policy (docs/invite.html).
     /// Plain https so it's tappable in Messages, WhatsApp, etc.; the page hands off
     /// to the app via the grounds:// scheme.
-    static let inviteBaseURL = "https://victoriapetruska.github.io/grounds-app1/invite.html"
+    static let inviteBaseURL = "https://joingrounds.app/invite.html"
 
     func inviteURL(for me: GroundsUserProfile) -> URL {
         var c = URLComponents(string: Self.inviteBaseURL)!
@@ -180,6 +202,7 @@ class SocialService: ObservableObject {
         record["toUsername"]   = me.username
         record["status"]       = FriendRequestStatus.accepted.rawValue
         record["timestamp"]    = Date()
+        record["viaInvite"]    = Int64(1)   // counts toward the inviter's Founding Member badge
         do {
             _ = try await publicDB.save(record)
             pendingInvite = nil
@@ -237,6 +260,7 @@ class SocialService: ObservableObject {
             var friendsList: [GroundsUserProfile] = []
             var incoming: [FriendRequestRecord] = []
             var outgoing: [FriendRequestRecord] = []
+            var joinedViaMyInvite = 0
 
             for (_, result) in results {
                 guard let record = try? result.get(),
@@ -261,6 +285,7 @@ class SocialService: ObservableObject {
 
                 switch status {
                 case .accepted:
+                    if fromID == myID, (record["viaInvite"] as? Int64) == 1 { joinedViaMyInvite += 1 }
                     let iSent = fromID == myID
                     friendsList.append(GroundsUserProfile(
                         id:       iSent ? toID : fromID,
@@ -276,6 +301,10 @@ class SocialService: ObservableObject {
                 }
             }
             friends = friendsList
+            invitesJoinedCount = joinedViaMyInvite
+            if joinedViaMyInvite >= Self.foundingMemberGoal {
+                UserDefaults.standard.set(true, forKey: Self.foundingMemberKey)
+            }
             incomingRequests = incoming
             outgoingRequests = outgoing
             errorMessage = nil

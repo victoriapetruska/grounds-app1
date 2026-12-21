@@ -19,6 +19,7 @@ struct ContentView: View {
     @EnvironmentObject var social: SocialService
     @State private var selectedTab = 0
     @State private var tabBarHeight: CGFloat = TabBarHeightKey.defaultValue
+    @State private var showInviteGoal = false
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -50,6 +51,17 @@ struct ContentView: View {
         .task(id: social.pendingInviteUserID) {
             await social.resolvePendingInvite(myID: auth.currentUser.id)
         }
+        // "Invite 5 coffee lovers" — once after sign-up, skippable. Held back if the
+        // app was opened from someone's invite, so the two screens don't collide.
+        .task {
+            await social.fetchFriendsAndRequests(myID: auth.currentUser.id)
+            try? await Task.sleep(for: .seconds(0.6))
+            if social.shouldShowInvitePrompt,
+               social.pendingInviteUserID == nil, social.pendingInvite == nil {
+                showInviteGoal = true
+            }
+        }
+        .fullScreenCover(isPresented: $showInviteGoal) { InviteGoalView() }
         .sheet(item: $social.pendingInvite) { inviter in
             InviteAcceptView(inviter: inviter) { selectedTab = 1 }
                 .presentationDetents([.medium])

@@ -102,6 +102,11 @@ struct FriendsSection: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 10) {
+                if !social.isFoundingMember {
+                    FoundingMemberProgressCard()
+                        .padding(.bottom, 6)
+                }
+
                 if !social.incomingRequests.isEmpty {
                     Text("FRIEND REQUESTS")
                         .font(G.mono(11)).foregroundStyle(G.lightRoast)

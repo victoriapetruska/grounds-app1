@@ -8,7 +8,7 @@ import SwiftUI
 class MapViewModel: ObservableObject {
 
     // ── Published state ───────────────────────────────────────────────────────
-    @Published var shops: [CoffeeShop]      = MockData.shops
+    @Published var shops: [CoffeeShop]      = []
     @Published var selectedShop: CoffeeShop?
     @Published var searchText: String        = ""
     @Published var isSearching: Bool         = false
@@ -29,10 +29,13 @@ class MapViewModel: ObservableObject {
     /// onChange(of: mapRegion) isn't possible.
     @Published var cameraRevision: Int = 0
 
-    enum DataSource { case loading, google, apple, mock }
+    enum DataSource { case loading, google, failed }
 
-    let allTags = ["wifi","dog-friendly","outdoor","specialty",
-                   "pour-over","cold-brew","espresso","cozy"]
+    /// Filter chips: only tags that real shops currently loaded actually have, so a
+    /// chip never leads to an empty map.
+    var allTags: [String] {
+        Array(Set(shops.flatMap(\.tags))).sorted()
+    }
 
     // ── Region dedup: track which grid cells have already been fetched ────────
     private var fetchedCells: Set<String>    = []
@@ -78,27 +81,31 @@ class MapViewModel: ObservableObject {
         isSearching = true
         defer { isSearching = false }
 
-        // ── 1. Try Google Places (real ratings, photos, hours, live open status)
-        if PlacesConfig.hasGoogleKey {
-            do {
-                let fetched = try await GooglePlacesService.shared.fetchNearby(
-                    coordinate: center,
-                    forceRefresh: forceRefresh
-                )
-                if !fetched.isEmpty {
-                    mergeShops(fetched)
-                    fetchedCells.insert(cellKey)
-                    dataSource = .google
-                    return
-                }
-            } catch {
-                print("[Grounds] Google Places error: \(error.localizedDescription)")
-                // Fall through to Apple Maps
-            }
+        // Google Places only — real ratings, photos, hours and open status. There is
+        // deliberately no fallback to other sources or sample data: if Google can't
+        // load, the map says so (dataSource == .failed) and offers a retry.
+        guard PlacesConfig.hasGoogleKey else {
+            print("[Grounds] No Google Places key in Secrets.plist")
+            dataSource = .failed
+            return
         }
+        do {
+            let fetched = try await GooglePlacesService.shared.fetchNearby(
+                coordinate: center,
+                forceRefresh: forceRefresh
+            )
+            mergeShops(fetched)
+            fetchedCells.insert(cellKey)
+            dataSource = .google
+        } catch {
+            print("[Grounds] Google Places error: \(error.localizedDescription)")
+            dataSource = .failed
+        }
+    }
 
-        // ── 2. Fallback: Apple Maps MKLocalSearch (works everywhere, no key needed)
-        await fetchFromAppleMaps(center: center, cellKey: cellKey)
+    /// Retry the area currently on screen after a failed load.
+    func retryFetch() {
+        Task { await fetchNearby(region: mapRegion, forceRefresh: true) }
     }
 
     // ── Called when user taps "Search this area" after panning ───────────────
@@ -158,71 +165,7 @@ class MapViewModel: ObservableObject {
 
     // ── Private helpers ────────────────────────────────────────────────────────
 
-    private func fetchFromAppleMaps(center: CLLocationCoordinate2D, cellKey: String) async {
-        let searchRegion = MKCoordinateRegion(
-            center: center,
-            span: MKCoordinateSpan(latitudeDelta: 0.05, longitudeDelta: 0.05)
-        )
-        let request = MKLocalSearch.Request()
-        request.naturalLanguageQuery = "coffee shop"
-        request.region = searchRegion
-        request.resultTypes = .pointOfInterest
-
-        do {
-            let response = try await MKLocalSearch(request: request).start()
-            let fetched: [CoffeeShop] = response.mapItems.compactMap { item in
-                guard let name = item.name else { return nil }
-                let address = [
-                    item.placemark.subThoroughfare,
-                    item.placemark.thoroughfare,
-                    item.placemark.locality,
-                    item.placemark.administrativeArea
-                ].compactMap { $0 }.joined(separator: " ")
-
-                return CoffeeShop(
-                    id:           "\(item.placemark.coordinate.latitude)_\(item.placemark.coordinate.longitude)",
-                    name:         name,
-                    address:      address,
-                    latitude:     item.placemark.coordinate.latitude,
-                    longitude:    item.placemark.coordinate.longitude,
-                    rating:       Double.random(in: 3.8...5.0).rounded(to: 1),
-                    reviewCount:  Int.random(in: 20...600),
-                    priceLevel:   Int.random(in: 1...3),
-                    tags:         randomTags(),
-                    hours:        MockData.weekdayHours("7AM–8PM", weekend: "8AM–7PM"),
-                    photos:       [],
-                    isVerified:   Bool.random(),
-                    checkInCount: 0,   // real count comes from CommunityService, not invented
-                    phoneNumber:  item.phoneNumber,
-                    website:      item.url?.absoluteString
-                )
-            }
-            if !fetched.isEmpty {
-                mergeShops(fetched)
-                fetchedCells.insert(cellKey)
-                dataSource = .apple
-            }
-        } catch {
-            // Keep existing shops on failure — mock data already loaded
-            dataSource = .mock
-        }
-    }
-
-    /// Major chains to exclude — Grounds only surfaces independent, small-business coffee shops.
-    private static let chainDenylist: [String] = [
-        "starbucks", "dunkin", "peet's coffee", "peets coffee", "tim hortons",
-        "costa coffee", "dutch bros", "caribou coffee", "coffee bean & tea leaf",
-        "tully's coffee", "krispy kreme", "mccafe", "mcdonald's", "mcdonalds",
-        "7-eleven", "7 eleven", "circle k", "wawa", "quiktrip", "speedway",
-        "sheetz", "casey's general store", "caseys general store",
-        "cumberland farms", "racetrac", "kwik trip", "ampm", "am/pm",
-        "tropical smoothie cafe", "panera", "panera bread", "chicken salad chick",
-    ]
-
-    private func isChain(_ name: String) -> Bool {
-        let normalized = name.lowercased()
-        return Self.chainDenylist.contains { normalized.contains($0) }
-    }
+    private func isChain(_ name: String) -> Bool { ShopFilter.isChain(name) }
 
     /// Merge new shops into the list — deduplicate by id, prefer newer entries, drop chains.
     /// Also drops any leftover mock/seed shops the moment real results arrive, so a real
@@ -242,16 +185,12 @@ class MapViewModel: ObservableObject {
                 dict[shop.id] = shop
             }
         }
-        shops = Array(dict.values).sorted { $0.rating > $1.rating }
+        shops = Array(dict.values).sorted { ($0.rating ?? 0) > ($1.rating ?? 0) }
     }
 
     private func gridKey(_ coord: CLLocationCoordinate2D) -> String {
         let g = PlacesConfig.gridCellDegrees
         return "\(Int(coord.latitude / g))_\(Int(coord.longitude / g))"
-    }
-
-    private func randomTags() -> [String] {
-        allTags.shuffled().prefix(Int.random(in: 2...4)).map { $0 }
     }
 }
 

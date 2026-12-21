@@ -126,3 +126,120 @@ struct InviteAcceptView: View {
         }
     }
 }
+
+// MARK: - Founding Member
+
+/// Five dots that fill as invited friends join.
+struct InviteProgressDots: View {
+    let joined: Int
+    var size: CGFloat = 14
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(0..<SocialService.foundingMemberGoal, id: \.self) { i in
+                Circle()
+                    .fill(i < joined ? G.stampRed : G.kraft)
+                    .overlay(Circle().stroke(i < joined ? G.stampRed : G.kraftLine, lineWidth: 1.5))
+                    .frame(width: size, height: size)
+            }
+        }
+    }
+}
+
+/// Shown once after sign-up. Encourages inviting 5 coffee lovers; always skippable
+/// (a required invite gate risks App Store rejection under 3.2.2/5.1.1).
+struct InviteGoalView: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var auth: AuthService
+    @EnvironmentObject var social: SocialService
+
+    var body: some View {
+        ZStack {
+            G.parchment.ignoresSafeArea()
+            VStack(spacing: 18) {
+                Spacer()
+
+                ZStack {
+                    Circle().stroke(G.stampRed, lineWidth: 3).frame(width: 104, height: 104)
+                    Circle().stroke(G.stampRed.opacity(0.4), lineWidth: 1).frame(width: 92, height: 92)
+                    Image(systemName: "cup.and.saucer.fill")
+                        .font(.system(size: 38))
+                        .foregroundStyle(G.stampRed)
+                }
+
+                Text("Invite 5 coffee lovers")
+                    .font(G.serif(28, weight: .bold))
+                    .foregroundStyle(G.darkRoast)
+                    .multilineTextAlignment(.center)
+
+                Text("Grounds is better with your crew. When 5 friends join through your link, you'll earn the Founding Member badge on your profile.")
+                    .font(G.sans(15))
+                    .foregroundStyle(G.lightRoast)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 32)
+
+                VStack(spacing: 8) {
+                    InviteProgressDots(joined: social.invitesJoinedCount, size: 18)
+                    Text("\(min(social.invitesJoinedCount, SocialService.foundingMemberGoal)) of \(SocialService.foundingMemberGoal) joined")
+                        .font(G.mono(12))
+                        .foregroundStyle(G.lightRoast)
+                }
+                .padding(.top, 6)
+
+                Spacer()
+
+                InviteFriendsCard()
+                    .padding(.horizontal, 20)
+
+                Button("Skip for now") {
+                    social.markInvitePromptSeen()
+                    dismiss()
+                }
+                .font(G.sans(15, weight: .medium))
+                .foregroundStyle(G.lightRoast)
+                .padding(.bottom, 24)
+            }
+        }
+        .task { await social.fetchFriendsAndRequests(myID: auth.currentUser.id) }
+        .onDisappear { social.markInvitePromptSeen() }
+    }
+}
+
+/// Reminder card in Social → Friends until the badge is earned.
+struct FoundingMemberProgressCard: View {
+    @EnvironmentObject var social: SocialService
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("FOUNDING MEMBER")
+                    .font(G.mono(11))
+                    .foregroundStyle(G.lightRoast)
+                Spacer()
+                Text("\(min(social.invitesJoinedCount, SocialService.foundingMemberGoal))/\(SocialService.foundingMemberGoal) joined")
+                    .font(G.mono(11))
+                    .foregroundStyle(G.stampRed)
+            }
+            InviteProgressDots(joined: social.invitesJoinedCount)
+            Text("Invite coffee lovers. When 5 join through your link, you earn the badge.")
+                .font(G.sans(12))
+                .foregroundStyle(G.lightRoast)
+            InviteFriendsCard()
+        }
+        .padding(14)
+        .background(G.parchment)
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(G.kraftLine, lineWidth: 1))
+    }
+}
+
+/// Small stamp shown next to the name on Profile once earned.
+struct FoundingMemberBadge: View {
+    var body: some View {
+        Label("Founding Member", systemImage: "seal.fill")
+            .font(G.mono(10))
+            .foregroundStyle(G.stampRed)
+            .padding(.horizontal, 8).padding(.vertical, 4)
+            .overlay(Capsule().stroke(G.stampRed, lineWidth: 1))
+    }
+}

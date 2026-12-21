@@ -131,6 +131,9 @@ actor GooglePlacesService {
                     + "?location=\(coordinate.latitude),\(coordinate.longitude)"
                     + "&radius=\(radius)"
                     + "&type=cafe"
+                    // keyword narrows "cafe" (which includes lots of restaurants)
+                    // toward places that are actually about coffee.
+                    + "&keyword=coffee"
                     + "&key=\(apiKey)"
             }
 
@@ -142,7 +145,9 @@ actor GooglePlacesService {
                 throw PlacesError.apiError(response.status)
             }
 
-            allShops.append(contentsOf: response.results.map { makeCoffeeShop($0) })
+            allShops.append(contentsOf: response.results
+                .filter { ShopFilter.isCoffeeShop(name: $0.name, types: $0.types ?? []) }
+                .map { makeCoffeeShop($0) })
             nextToken = response.nextPageToken
             page += 1
 
@@ -229,9 +234,9 @@ actor GooglePlacesService {
             address:      p.vicinity ?? "",
             latitude:     p.geometry.location.lat,
             longitude:    p.geometry.location.lng,
-            rating:       p.rating ?? 4.2,
+            rating:       p.rating,
             reviewCount:  p.userRatingsTotal ?? 0,
-            priceLevel:   p.priceLevel ?? 2,
+            priceLevel:   p.priceLevel,
             tags:         tagsFrom(p.types ?? []),
             hours:        [:],            // filled lazily via fetchDetails
             photos:       Array(photoURLs),
@@ -242,18 +247,10 @@ actor GooglePlacesService {
         )
     }
 
+    /// Only tags Google actually tells us. (Previously this padded every shop with two
+    /// random tags like "wifi" or "pour-over", which users would read as fact.)
     private func tagsFrom(_ types: [String]) -> [String] {
-        let typeMap: [String: String] = [
-            "cafe":       "espresso",
-            "bakery":     "food",
-            "bar":        "evening",
-            "meal_takeaway": "fast",
-            "store":      "retail",
-        ]
-        var tags = types.compactMap { typeMap[$0] }
-        let extras = ["wifi","cozy","specialty","pour-over","cold-brew","outdoor","dog-friendly"]
-        tags += extras.shuffled().prefix(2)
-        return Array(Set(tags)).prefix(5).map { $0 }
+        types.contains("bakery") ? ["bakery"] : []
     }
 }
 

@@ -208,6 +208,27 @@ struct MapTabView: View {
                 .transition(.scale.combined(with: .opacity))
             }
 
+            // ── Couldn't load (Google unavailable) ────────────────────────────
+            if vm.dataSource == .failed && !vm.isSearching {
+                VStack {
+                    Spacer().frame(height: showFilters ? 208 : 160)
+                    HStack(spacing: 10) {
+                        Image(systemName: "wifi.exclamationmark")
+                            .foregroundStyle(G.stampRed)
+                        Text(vm.shops.isEmpty ? "Couldn't load coffee shops" : "Couldn't load shops here")
+                            .font(G.sans(12, weight: .medium))
+                            .foregroundStyle(G.darkRoast)
+                        Button("Retry") { vm.retryFetch() }
+                            .font(G.sans(12, weight: .bold))
+                            .foregroundStyle(G.stampRed)
+                    }
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    Spacer()
+                }
+                .transition(.opacity)
+            }
+
             // ── Loading spinner ───────────────────────────────────────────────
             if vm.isSearching {
                 VStack {
@@ -492,7 +513,7 @@ struct NearbyPanel: View {
         }
         switch sortOption {
         case .rating:
-            withDistance.sort { $0.shop.rating > $1.shop.rating }
+            withDistance.sort { ($0.shop.rating ?? 0) > ($1.shop.rating ?? 0) }
         case .distance:
             withDistance.sort { ($0.miles ?? .greatestFiniteMagnitude) < ($1.miles ?? .greatestFiniteMagnitude) }
         }
@@ -703,10 +724,7 @@ struct NearbyListRow: View {
                     }
                 }
                 HStack(spacing: 4) {
-                    Image(systemName: "star.fill").font(.system(size: 11)).foregroundStyle(G.stampRed)
-                    Text(String(format: "%.1f", shop.rating)).font(G.mono(12)).foregroundStyle(G.darkRoast)
-                    Text("·").foregroundStyle(G.lightRoast)
-                    Text(shop.priceString).font(G.mono(12)).foregroundStyle(G.lightRoast)
+                    RatingPriceLabel(shop: shop, fontSize: 12)
                     if shop.isOpenNow {
                         Text("·").foregroundStyle(G.lightRoast)
                         Text("Open").font(G.sans(12, weight: .medium)).foregroundStyle(G.sage)
@@ -766,5 +784,26 @@ struct ShopThumbnail: View {
                     .font(.system(size: size * 0.4))
                     .foregroundStyle(G.lightRoast)
             )
+    }
+}
+
+/// "★ 4.7 · $$" — or "No rating yet" — showing only what Google actually provides.
+struct RatingPriceLabel: View {
+    let shop: CoffeeShop
+    var fontSize: CGFloat = 12
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if let rating = shop.rating {
+                Image(systemName: "star.fill").font(.system(size: fontSize - 1)).foregroundStyle(G.stampRed)
+                Text(String(format: "%.1f", rating)).font(G.mono(fontSize)).foregroundStyle(G.darkRoast)
+            } else {
+                Text("No rating yet").font(G.mono(fontSize)).foregroundStyle(G.lightRoast)
+            }
+            if let price = shop.priceString {
+                Text("·").foregroundStyle(G.lightRoast)
+                Text(price).font(G.mono(fontSize)).foregroundStyle(G.lightRoast)
+            }
+        }
     }
 }

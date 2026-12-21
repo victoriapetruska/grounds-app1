@@ -176,7 +176,7 @@ struct SubscriptionView: View {
                                     .foregroundStyle(G.darkRoast.opacity(0.75))
                                 Text("·").foregroundStyle(G.lightRoast)
                                 Button("Privacy Policy") {
-                                    if let url = URL(string: "https://victoriapetruska.github.io/grounds-app1/privacy-policy.html") {
+                                    if let url = URL(string: "https://joingrounds.app/privacy-policy.html") {
                                         openURL(url)
                                     }
                                 }
@@ -184,7 +184,7 @@ struct SubscriptionView: View {
                                     .foregroundStyle(G.darkRoast.opacity(0.75))
                                 Text("·").foregroundStyle(G.lightRoast)
                                 Button("Terms") {
-                                    if let url = URL(string: "https://victoriapetruska.github.io/grounds-app1/terms.html") {
+                                    if let url = URL(string: "https://joingrounds.app/terms.html") {
                                         openURL(url)
                                     }
                                 }
