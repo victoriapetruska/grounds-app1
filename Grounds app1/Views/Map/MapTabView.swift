@@ -681,6 +681,7 @@ struct FilterPill: View {
 struct NearbyListRow: View {
     let shop: CoffeeShop
     var distanceMiles: Double? = nil
+    @EnvironmentObject var favorites: FavoritesStore
 
     var body: some View {
         HStack(spacing: 12) {
@@ -693,7 +694,7 @@ struct NearbyListRow: View {
                         .foregroundStyle(G.darkRoast)
                         .lineLimit(1)
                     Spacer()
-                    if shop.isFavorited {
+                    if favorites.isFavorited(shop.id) {
                         Image(systemName: "heart.fill")
                             .font(.system(size: 12))
                             .foregroundStyle(G.stampRed)

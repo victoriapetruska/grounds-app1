@@ -6,6 +6,7 @@ struct GroundsApp: App {
     @StateObject private var store = SubscriptionManager()
     @StateObject private var community = CommunityService()
     @StateObject private var social = SocialService()
+    @StateObject private var favorites = FavoritesStore()
 
     var body: some Scene {
         WindowGroup {
@@ -20,6 +21,7 @@ struct GroundsApp: App {
             .environmentObject(store)
             .environmentObject(community)
             .environmentObject(social)
+            .environmentObject(favorites)
             .preferredColorScheme(.light)
             .onAppear {
                 store.attach(auth: auth)

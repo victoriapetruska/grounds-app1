@@ -5,6 +5,7 @@ struct ProfileTabView: View {
     @EnvironmentObject var auth: AuthService
     @EnvironmentObject var community: CommunityService
     @EnvironmentObject var social: SocialService
+    @EnvironmentObject var favorites: FavoritesStore
     @State private var showSubscription = false
     @State private var editBio         = false
     @State private var bioText         = ""
@@ -12,6 +13,11 @@ struct ProfileTabView: View {
     @State private var avatarImage: UIImage?
     @State private var myCheckIns: [CommunityCheckIn] = []
     @State private var isLoadingActivity = false
+    // Saved spots open the same ShopDetailView as the map, backed by a view model
+    // owned here so it doesn't depend on whatever the map tab has loaded.
+    @StateObject private var savedDetailVM = MapViewModel()
+    @StateObject private var loc = LocationService()
+    @State private var openSavedShop: CoffeeShop?
 
     var user: User { auth.currentUser }
 
@@ -27,6 +33,13 @@ struct ProfileTabView: View {
             }
         }
         return result
+    }
+
+    private func openSaved(_ shop: CoffeeShop) {
+        // enrichShop only updates shops already in the VM's list.
+        savedDetailVM.shops = [shop]
+        savedDetailVM.selectShop(shop)
+        openSavedShop = shop
     }
 
     private func loadAvatarFromDisk() {
@@ -158,6 +171,26 @@ struct ProfileTabView: View {
                         }
                         .padding(.horizontal, 20)
 
+                        // ── Saved spots ───────────────────────────────────────────
+                        VStack(alignment: .leading, spacing: 10) {
+                            PaperSectionHeader("SAVED SPOTS", subtitle: "\(favorites.favorites.count) saved")
+
+                            if favorites.favorites.isEmpty {
+                                PaperEmptyRow(text: "Tap the heart on a shop's page to save it here.")
+                            } else {
+                                VStack(spacing: 8) {
+                                    ForEach(favorites.favorites) { shop in
+                                        SavedSpotRow(shop: shop) {
+                                            favorites.remove(shop.id)
+                                        }
+                                        .contentShape(Rectangle())
+                                        .onTapGesture { openSaved(shop) }
+                                    }
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 20)
+
                         // ── Stamp card ────────────────────────────────────────────
                         VStack(alignment: .leading, spacing: 10) {
                             PaperSectionHeader("STAMP CARD", subtitle: "\(visitedShops.count) shops")
@@ -216,6 +249,9 @@ struct ProfileTabView: View {
                 }
             }
             .sheet(isPresented: $showSubscription) { SubscriptionView() }
+            .sheet(item: $openSavedShop) { shop in
+                ShopDetailView(initialShop: shop, vm: savedDetailVM, userLocation: loc.location)
+            }
         }
         .onAppear { loadAvatarFromDisk() }
         .task { await loadActivity() }
@@ -317,6 +353,47 @@ struct ActivityRow: View {
             Text(checkIn.timestamp.formatted(.relative(presentation: .named)))
                 .font(G.mono(10))
                 .foregroundStyle(G.lightRoast)
+        }
+        .padding(12)
+        .background(G.kraft)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(G.kraftLine, lineWidth: 1))
+    }
+}
+
+struct SavedSpotRow: View {
+    let shop: CoffeeShop
+    let onRemove: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ShopThumbnail(urlString: shop.photos.first, size: 52)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(shop.name)
+                    .font(G.sans(14, weight: .semibold))
+                    .foregroundStyle(G.darkRoast)
+                    .lineLimit(1)
+                HStack(spacing: 4) {
+                    Image(systemName: "star.fill").font(.system(size: 10)).foregroundStyle(G.stampRed)
+                    Text(String(format: "%.1f", shop.rating)).font(G.mono(11)).foregroundStyle(G.darkRoast)
+                    Text("·").foregroundStyle(G.lightRoast)
+                    Text(shop.priceString).font(G.mono(11)).foregroundStyle(G.lightRoast)
+                }
+                Text(shop.address)
+                    .font(G.sans(11))
+                    .foregroundStyle(G.lightRoast)
+                    .lineLimit(1)
+            }
+
+            Spacer()
+
+            Button(action: onRemove) {
+                Image(systemName: "heart.fill")
+                    .font(.system(size: 16))
+                    .foregroundStyle(G.stampRed)
+                    .padding(8)
+            }
         }
         .padding(12)
         .background(G.kraft)

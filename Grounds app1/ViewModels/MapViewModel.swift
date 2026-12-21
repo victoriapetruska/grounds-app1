@@ -149,13 +149,6 @@ class MapViewModel: ObservableObject {
 
     func clearSelection() { selectedShop = nil }
 
-    func toggleFavorite(_ shopID: String) {
-        if let idx = shops.firstIndex(where: { $0.id == shopID }) {
-            shops[idx].isFavorited.toggle()
-            if selectedShop?.id == shopID { selectedShop = shops[idx] }
-        }
-    }
-
     func checkIn(to shop: CoffeeShop) {
         if let idx = shops.firstIndex(where: { $0.id == shop.id }) {
             shops[idx].checkInCount += 1

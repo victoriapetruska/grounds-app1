@@ -15,6 +15,7 @@ struct ShopDetailView: View {
     }
     @EnvironmentObject var auth: AuthService
     @EnvironmentObject var community: CommunityService
+    @EnvironmentObject var favorites: FavoritesStore
     @Environment(\.dismiss) var dismiss
     @State private var selectedTab = 0
     @State private var showCheckIn = false
@@ -70,11 +71,11 @@ struct ShopDetailView: View {
                             }
                             Spacer()
                             Button {
-                                vm.toggleFavorite(shop.id)
+                                favorites.toggle(shop)
                             } label: {
-                                Image(systemName: shop.isFavorited ? "heart.fill" : "heart")
+                                Image(systemName: favorites.isFavorited(shop.id) ? "heart.fill" : "heart")
                                     .font(.system(size: 16))
-                                    .foregroundStyle(shop.isFavorited ? G.stampRed : G.darkRoast)
+                                    .foregroundStyle(favorites.isFavorited(shop.id) ? G.stampRed : G.darkRoast)
                                     .padding(10)
                                     .background(.ultraThinMaterial, in: Circle())
                             }
@@ -198,6 +199,7 @@ struct ShopDetailView: View {
             }
         }
         .task(id: shop.id) { await loadRealData() }
+        .onChange(of: shop) { favorites.updateIfSaved($0) }
         .sheet(isPresented: $showWriteReview) {
             WriteReviewView(shop: shop)
         }
