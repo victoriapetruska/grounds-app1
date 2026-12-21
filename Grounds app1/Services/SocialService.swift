@@ -36,6 +36,14 @@ class SocialService: ObservableObject {
     @Published private(set) var challenges: [Challenge] = []
     @Published var errorMessage: String?
 
+    /// Set when the app is opened from an invite link; resolved into `pendingInvite`
+    /// once the user is signed in (ContentView only exists for signed-in users).
+    @Published var pendingInviteUserID: String?
+    /// The inviter's profile, shown in the "Add as friend?" sheet.
+    @Published var pendingInvite: GroundsUserProfile?
+    /// Shown as an alert when an opened invite can't be used.
+    @Published var inviteError: String?
+
     private let container = CKContainer(identifier: "iCloud.coffeeground.Grounds-app1")
     private var publicDB: CKDatabase { container.publicCloudDatabase }
 
@@ -102,6 +110,85 @@ class SocialService: ObservableObject {
             errorMessage = nil
         } catch {
             if isMissingSchema(error) { searchResults = [] } else { errorMessage = error.localizedDescription }
+        }
+    }
+
+    // MARK: - Invite links
+
+    /// Hosted on the same GitHub Pages site as the privacy policy (docs/invite.html).
+    /// Plain https so it's tappable in Messages, WhatsApp, etc.; the page hands off
+    /// to the app via the grounds:// scheme.
+    static let inviteBaseURL = "https://victoriapetruska.github.io/grounds-app1/invite.html"
+
+    func inviteURL(for me: GroundsUserProfile) -> URL {
+        var c = URLComponents(string: Self.inviteBaseURL)!
+        let firstName = me.name.split(separator: " ").first.map(String.init) ?? ""
+        c.queryItems = [URLQueryItem(name: "u", value: me.id)]
+        if !firstName.isEmpty { c.queryItems?.append(URLQueryItem(name: "n", value: firstName)) }
+        return c.url!
+    }
+
+    /// Accepts grounds://invite?u=<id> and the https invite page URL itself.
+    @discardableResult
+    func handleIncomingURL(_ url: URL) -> Bool {
+        guard let c = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return false }
+        let isScheme = c.scheme == "grounds" && c.host == "invite"
+        let isWeb    = c.scheme == "https" && url.absoluteString.hasPrefix(Self.inviteBaseURL)
+        guard isScheme || isWeb,
+              let id = c.queryItems?.first(where: { $0.name == "u" })?.value,
+              !id.isEmpty
+        else { return false }
+        pendingInviteUserID = id
+        return true
+    }
+
+    /// Looks up the inviter's profile. Ignores invites to yourself or existing friends.
+    func resolvePendingInvite(myID: String) async {
+        guard let inviterID = pendingInviteUserID else { return }
+        pendingInviteUserID = nil
+        guard inviterID != myID else {
+            inviteError = "That's your own invite link. Send it to a friend instead!"
+            return
+        }
+        if friends.contains(where: { $0.id == inviterID }) {
+            inviteError = "You're already friends."
+            return
+        }
+        do {
+            let record = try await publicDB.record(for: CKRecord.ID(recordName: "profile_\(inviterID)"))
+            pendingInvite = GroundsUserProfile(
+                id:       inviterID,
+                username: record["username"] as? String ?? "",
+                name:     record["name"] as? String ?? "A Grounds user",
+                bio:      record["bio"] as? String ?? ""
+            )
+        } catch {
+            inviteError = "Couldn't open that invite. Ask your friend to send it again."
+        }
+    }
+
+    /// The inviter consented by sharing their link, so this creates an already-accepted
+    /// friendship instead of a pending request they'd have to approve. The record is
+    /// created by the invitee, so it never needs editing by someone who doesn't own it.
+    func acceptInvite(from inviter: GroundsUserProfile, me: GroundsUserProfile) async -> Bool {
+        let record = CKRecord(recordType: Self.friendRequestRecordType)
+        record["fromUserID"]   = inviter.id
+        record["fromUserName"] = inviter.name
+        record["fromUsername"] = inviter.username
+        record["toUserID"]     = me.id
+        record["toUserName"]   = me.name
+        record["toUsername"]   = me.username
+        record["status"]       = FriendRequestStatus.accepted.rawValue
+        record["timestamp"]    = Date()
+        do {
+            _ = try await publicDB.save(record)
+            pendingInvite = nil
+            errorMessage = nil
+            await fetchFriendsAndRequests(myID: me.id)
+            return true
+        } catch {
+            errorMessage = "Couldn't add friend: \(error.localizedDescription)"
+            return false
         }
     }
 

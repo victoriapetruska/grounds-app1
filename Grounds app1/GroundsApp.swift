@@ -23,6 +23,11 @@ struct GroundsApp: App {
             .environmentObject(social)
             .environmentObject(favorites)
             .preferredColorScheme(.light)
+            .onOpenURL { url in social.handleIncomingURL(url) }
+            // Also catches the https invite URL if it's ever opened as a universal link.
+            .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+                if let url = activity.webpageURL { social.handleIncomingURL(url) }
+            }
             .onAppear {
                 store.attach(auth: auth)
                 if auth.isLoggedIn { syncProfile() }

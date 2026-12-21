@@ -306,6 +306,15 @@ struct AddFriendView: View {
             G.parchment.ignoresSafeArea()
             VStack(spacing: 16) {
                 Text("Find Friends").font(G.serif(22, weight: .bold)).foregroundStyle(G.darkRoast).padding(.top, 20)
+
+                InviteFriendsCard()
+                    .padding(.horizontal, 20)
+
+                Text("OR SEARCH BY USERNAME")
+                    .font(G.mono(10))
+                    .foregroundStyle(G.lightRoast)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20)
                 TextField("Search by @username", text: $search)
                     .font(G.sans(15))
                     .foregroundStyle(G.darkRoast)

@@ -16,6 +16,7 @@ extension EnvironmentValues {
 
 struct ContentView: View {
     @EnvironmentObject var auth: AuthService
+    @EnvironmentObject var social: SocialService
     @State private var selectedTab = 0
     @State private var tabBarHeight: CGFloat = TabBarHeightKey.defaultValue
 
@@ -44,6 +45,23 @@ struct ContentView: View {
                 )
         }
         .ignoresSafeArea(edges: .bottom)
+        // Invite links can arrive before sign-in; ContentView only exists once signed
+        // in, so resolving here naturally waits until there's a user to befriend.
+        .task(id: social.pendingInviteUserID) {
+            await social.resolvePendingInvite(myID: auth.currentUser.id)
+        }
+        .sheet(item: $social.pendingInvite) { inviter in
+            InviteAcceptView(inviter: inviter) { selectedTab = 1 }
+                .presentationDetents([.medium])
+        }
+        .alert("Invite", isPresented: Binding(
+            get: { social.inviteError != nil },
+            set: { if !$0 { social.inviteError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(social.inviteError ?? "")
+        }
     }
 }
 
