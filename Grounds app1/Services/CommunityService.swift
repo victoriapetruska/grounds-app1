@@ -116,7 +116,7 @@ class CommunityService: ObservableObject {
             let records = results.compactMap { try? $1.get() }
 
             switch type {
-            case .shops, .smallBiz:
+            case .shops:
                 // Every shop Grounds surfaces is already independent (chains are filtered).
                 return Set(records.compactMap { $0["shopID"] as? String }).count
             case .photos:
@@ -487,7 +487,7 @@ class CommunityService: ObservableObject {
     }
 
     /// Consecutive days ending today or yesterday (a streak stays "active" the day after a visit).
-    static func currentStreak(fromDays days: Set<Date>, calendar: Calendar, today: Date) -> Int {
+    nonisolated static func currentStreak(fromDays days: Set<Date>, calendar: Calendar, today: Date) -> Int {
         var streak = 0
         var cursor = calendar.startOfDay(for: today)
         if !days.contains(cursor) {
@@ -505,7 +505,7 @@ class CommunityService: ObservableObject {
     }
 
     /// Longest run of consecutive days anywhere in the history.
-    static func longestStreak(fromDays days: Set<Date>, calendar: Calendar) -> Int {
+    nonisolated static func longestStreak(fromDays days: Set<Date>, calendar: Calendar) -> Int {
         guard !days.isEmpty else { return 0 }
         let sorted = days.sorted()
         var longest = 1

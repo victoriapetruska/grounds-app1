@@ -20,6 +20,10 @@ extension EnvironmentValues {
 struct ContentView: View {
     @EnvironmentObject var auth: AuthService
     @EnvironmentObject var social: SocialService
+    @EnvironmentObject var notifications: NotificationManager
+    @EnvironmentObject var favorites: FavoritesStore
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var showNotificationPrompt = false
     // Debug builds can open on a given tab for screenshots:
     // `simctl launch … -debugStartTab 2`. Compiled out of release builds.
     @State private var selectedTab: Int = {
@@ -104,7 +108,19 @@ struct ContentView: View {
                 offerInviteGoal()
             }
         }
-        .fullScreenCover(isPresented: $showInviteGoal) { InviteGoalView() }
+        .fullScreenCover(isPresented: $showInviteGoal, onDismiss: offerNotifications) { InviteGoalView() }
+        // Once, after the tour and invite screen: would they like notifications?
+        .sheet(isPresented: $showNotificationPrompt) {
+            NotificationPromptView().presentationDetents([.fraction(0.72)])
+        }
+        // A tapped notification about a shop opens it on the map.
+        .onChange(of: notifications.shopToOpen?.id) { _, id in
+            if id != nil, tourStep == nil { selectedTab = 0 }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { notifications.refresh() }
+        }
+        .onChange(of: favorites.favorites.map(\.id)) { _, _ in notifications.refresh() }
         .sheet(item: $social.pendingInvite) { inviter in
             InviteAcceptView(inviter: inviter) { selectedTab = 1 }
                 .presentationDetents([.medium])
@@ -139,6 +155,16 @@ struct ContentView: View {
         if social.shouldShowInvitePrompt,
            social.pendingInviteUserID == nil, social.pendingInvite == nil {
             showInviteGoal = true
+        } else {
+            offerNotifications()
+        }
+    }
+
+    private func offerNotifications() {
+        Task {
+            await notifications.updateStatus()
+            try? await Task.sleep(for: .seconds(0.4))
+            if notifications.shouldOfferPrompt { showNotificationPrompt = true }
         }
     }
 }

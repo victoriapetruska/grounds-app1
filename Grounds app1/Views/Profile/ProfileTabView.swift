@@ -25,6 +25,8 @@ struct ProfileTabView: View {
     @State private var showTipJar = false
     @State private var bioError: String?
     @State private var badgeStats: CoffeeStats?
+    @State private var showNotificationSettings = false
+    @EnvironmentObject var notifications: NotificationManager
     @State private var isDeletingAccount = false
     @State private var deleteAccountError: String?
     @Environment(\.tabBarHeight) private var tabBarClearance
@@ -80,6 +82,7 @@ struct ProfileTabView: View {
         Task {
             do {
                 try await AccountDeletion.deleteAccount(userID: user.id, username: user.username)
+                notifications.removeAll()
                 favorites.removeAll()
                 avatarImage = nil
                 isDeletingAccount = false
@@ -92,22 +95,13 @@ struct ProfileTabView: View {
     }
 
     private func loadAvatarFromDisk() {
-        guard let path = user.avatarURL, avatarImage == nil,
-              let image = UIImage(contentsOfFile: path) else { return }
-        avatarImage = image
+        guard avatarImage == nil else { return }
+        avatarImage = AvatarStore.load(userID: user.id)
     }
 
     private func saveAvatar(_ image: UIImage) {
-        guard let data = image.jpegData(compressionQuality: 0.8) else { return }
-        let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("avatar_\(user.id).jpg")
-        do {
-            try data.write(to: url)
-            avatarImage = image
-            auth.updateAvatarURL(url.path)
-        } catch {
-            print("[Grounds] Failed to save avatar: \(error.localizedDescription)")
-        }
+        avatarImage = image
+        AvatarStore.save(image, userID: user.id)
     }
 
     private func loadActivity() async {
@@ -278,7 +272,7 @@ struct ProfileTabView: View {
 
                         // ── Badges ────────────────────────────────────────────────
                         BadgesSection(stats: badgeStats, friends: social.friends.count,
-                                      invitesJoined: social.invitesJoinedCount)
+                                      invitesSent: social.invitesSentCount)
                             .tourAnchor("profile.badges")
                             .id("profile.badges")
                             .padding(.horizontal, 20)
@@ -358,6 +352,18 @@ struct ProfileTabView: View {
                                 .background(G.kraft)
                             }
                             .buttonStyle(.pressable)
+                            Button { showNotificationSettings = true } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "bell.fill").foregroundStyle(G.stampRed).frame(width: 22)
+                                    Text("Notifications").font(G.sans(15)).foregroundStyle(G.darkRoast)
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 12, weight: .semibold)).foregroundStyle(G.lightRoast)
+                                }
+                                .padding(16)
+                                .background(G.kraft)
+                            }
+                            .buttonStyle(.pressable)
                             Button(action: startTour) {
                                 HStack(spacing: 12) {
                                     Image(systemName: "sparkles").foregroundStyle(G.stampRed).frame(width: 22)
@@ -417,6 +423,7 @@ struct ProfileTabView: View {
             .sheet(isPresented: $showSubscription) { SubscriptionView() }
             .sheet(isPresented: $showStats) { CoffeeStatsView(userID: user.id) }
             .sheet(isPresented: $showIconPicker) { AppIconPicker().presentationDetents([.medium]) }
+            .sheet(isPresented: $showNotificationSettings) { NotificationSettingsView() }
             .sheet(isPresented: $showTipJar) { TipJarView().presentationDetents([.medium, .large]) }
             .confirmationDialog("Delete your Grounds account?", isPresented: $confirmDeleteAccount, titleVisibility: .visible) {
                 Button("Delete account", role: .destructive) { deleteAccount() }

@@ -5,17 +5,22 @@ import Foundation
 enum ChallengeType: String, Codable, CaseIterable, Identifiable {
     case shops    = "Most Shops"
     case photos   = "Most Photos"
-    case smallBiz = "Small Biz Visits"
     case streak   = "Longest Streak"
     case checkIns = "Most Check-ins"
 
     var id: String { rawValue }
 
+    /// Reads a stored battle type. "Small Biz Visits" was retired (every shop in
+    /// Grounds is independent, so it was the same as Most Shops); old battles keep
+    /// working as Most Shops.
+    static func stored(_ raw: String) -> ChallengeType? {
+        ChallengeType(rawValue: raw) ?? (raw == "Small Biz Visits" ? .shops : nil)
+    }
+
     var icon: String {
         switch self {
         case .shops:    return "map.fill"
         case .photos:   return "camera.fill"
-        case .smallBiz: return "storefront.fill"
         case .streak:   return "flame.fill"
         case .checkIns: return "mappin.circle.fill"
         }
@@ -25,7 +30,6 @@ enum ChallengeType: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .shops:    return "Visit the most unique coffee shops"
         case .photos:   return "Post the most check-in photos"
-        case .smallBiz: return "Visit the most independent shops"
         case .streak:   return "Maintain the longest daily streak"
         case .checkIns: return "Log the most total check-ins"
         }

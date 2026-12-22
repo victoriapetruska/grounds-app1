@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// "Invite friends" card: shares a link that opens Grounds and makes the recipient
 /// your friend in one tap (see SocialService.acceptInvite).
@@ -12,11 +13,7 @@ struct InviteFriendsCard: View {
     }
 
     var body: some View {
-        ShareLink(
-            item: social.inviteURL(for: me),
-            subject: Text("Join me on Grounds"),
-            message: Text("Let's find good coffee together. Add me on Grounds:")
-        ) {
+        Button(action: share) {
             HStack(spacing: 12) {
                 Image(systemName: "envelope.open.fill")
                     .font(.system(size: 18))
@@ -41,6 +38,44 @@ struct InviteFriendsCard: View {
             .background(G.kraft)
             .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
         }
+        .buttonStyle(.pressable)
+        .sensoryFeedback(.success, trigger: social.invitesSentCount)
+    }
+
+    /// The system share sheet, which (unlike ShareLink) reports whether the link was
+    /// actually sent, so it can count toward Founding Member.
+    private func share() {
+        let message = "Let's find good coffee together. Add me on Grounds: \(social.inviteURL(for: me).absoluteString)"
+        let sheet = UIActivityViewController(activityItems: [InviteMessage(text: message)], applicationActivities: nil)
+        sheet.completionWithItemsHandler = { activity, completed, _, _ in
+            guard completed, let activity, !Self.notSending.contains(activity) else { return }
+            Task { @MainActor in social.recordInviteSent() }
+        }
+        guard let root = UIApplication.shared.connectedScenes
+            .compactMap({ ($0 as? UIWindowScene)?.keyWindow?.rootViewController }).first else { return }
+        var top = root
+        while let presented = top.presentedViewController { top = presented }
+        sheet.popoverPresentationController?.sourceView = top.view
+        top.present(sheet, animated: true)
+    }
+
+    /// Finishing these doesn't send the link to anyone.
+    private static let notSending: Set<UIActivity.ActivityType> = [
+        .copyToPasteboard, .saveToCameraRoll, .addToReadingList, .print,
+        .assignToContact, .markupAsPDF, .openInIBooks,
+    ]
+}
+
+/// The invite text, with a subject line for Mail.
+private final class InviteMessage: NSObject, UIActivityItemSource {
+    let text: String
+    init(text: String) { self.text = text }
+    func activityViewControllerPlaceholderItem(_ controller: UIActivityViewController) -> Any { text }
+    func activityViewController(_ controller: UIActivityViewController,
+                                itemForActivityType activityType: UIActivity.ActivityType?) -> Any? { text }
+    func activityViewController(_ controller: UIActivityViewController,
+                                subjectForActivityType activityType: UIActivity.ActivityType?) -> String {
+        "Join me on Grounds"
     }
 }
 
@@ -133,15 +168,15 @@ struct InviteAcceptView: View {
 
 /// Five dots that fill as invited friends join.
 struct InviteProgressDots: View {
-    let joined: Int
+    let filled: Int
     var size: CGFloat = 14
 
     var body: some View {
         HStack(spacing: 8) {
             ForEach(0..<SocialService.foundingMemberGoal, id: \.self) { i in
                 Circle()
-                    .fill(i < joined ? G.stampRed : G.kraft)
-                    .overlay(Circle().stroke(i < joined ? G.stampRed : G.kraftLine, lineWidth: 1.5))
+                    .fill(i < filled ? G.stampRed : G.kraft)
+                    .overlay(Circle().stroke(i < filled ? G.stampRed : G.kraftLine, lineWidth: 1.5))
                     .frame(width: size, height: size)
             }
         }
@@ -174,15 +209,15 @@ struct InviteGoalView: View {
                     .foregroundStyle(G.darkRoast)
                     .multilineTextAlignment(.center)
 
-                Text("Grounds is better with your crew. When 5 friends join through your link, you'll earn the Founding Member badge on your profile.")
+                Text("Grounds is better with your crew. Send your invite link to 5 friends and you'll earn the Founding Member badge on your profile.")
                     .font(G.sans(15))
                     .foregroundStyle(G.lightRoast)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 32)
 
                 VStack(spacing: 8) {
-                    InviteProgressDots(joined: social.invitesJoinedCount, size: 18)
-                    Text("\(min(social.invitesJoinedCount, SocialService.foundingMemberGoal)) of \(SocialService.foundingMemberGoal) joined")
+                    InviteProgressDots(filled: social.invitesSentCount, size: 18)
+                    Text("\(min(social.invitesSentCount, SocialService.foundingMemberGoal)) of \(SocialService.foundingMemberGoal) sent")
                         .font(G.mono(12))
                         .foregroundStyle(G.lightRoast)
                 }
@@ -218,12 +253,12 @@ struct FoundingMemberProgressCard: View {
                     .font(G.serif(17, weight: .semibold))
                     .foregroundStyle(G.darkRoast)
                 Spacer()
-                Text("\(min(social.invitesJoinedCount, SocialService.foundingMemberGoal))/\(SocialService.foundingMemberGoal) joined")
+                Text("\(min(social.invitesSentCount, SocialService.foundingMemberGoal))/\(SocialService.foundingMemberGoal) sent")
                     .font(G.mono(11))
                     .foregroundStyle(G.stampRed)
             }
-            InviteProgressDots(joined: social.invitesJoinedCount)
-            Text("Invite coffee lovers. When 5 join through your link, you earn the badge.")
+            InviteProgressDots(filled: social.invitesSentCount)
+            Text("Send your invite link to 5 coffee lovers to earn the badge.")
                 .font(G.sans(12))
                 .foregroundStyle(G.lightRoast)
             InviteFriendsCard()

@@ -5,6 +5,7 @@ struct MapTabView: View {
     @EnvironmentObject var auth: AuthService
     @StateObject private var vm   = MapViewModel()
     @StateObject private var loc  = LocationService()
+    @EnvironmentObject private var notifications: NotificationManager
     @State private var showDetail       = false
     /// True while the map glides to a shop we just opened, so that move doesn't
     /// count as the person panning (which would offer "Search This Area").
@@ -100,6 +101,16 @@ struct MapTabView: View {
             }
             // Initial fetch of mock/fallback data on first load
             .task { await vm.fetchNearby() }
+            // Re-plan notifications ("a shop you haven't tried is nearby") as shops load.
+            .onChange(of: vm.shops.count) { _, _ in
+                notifications.refresh(shops: vm.shops, location: loc.location)
+            }
+            // Tapped a notification about a shop: open its page.
+            .task(id: notifications.shopToOpen?.id) {
+                guard let shop = notifications.shopToOpen else { return }
+                notifications.shopToOpen = nil
+                openShop(vm.shops.first { $0.id == shop.id } ?? shop)
+            }
             // Programmatic region changes (centering on user) drive the camera
             .onChange(of: vm.cameraRevision) { _, _ in
                 cameraPosition = .region(vm.mapRegion)

@@ -7,6 +7,7 @@ struct GroundsApp: App {
     @StateObject private var community = CommunityService()
     @StateObject private var social = SocialService()
     @StateObject private var favorites = FavoritesStore()
+    @StateObject private var notifications = NotificationManager()
 
     var body: some Scene {
         WindowGroup {
@@ -22,6 +23,7 @@ struct GroundsApp: App {
             .environmentObject(community)
             .environmentObject(social)
             .environmentObject(favorites)
+            .environmentObject(notifications)
             .preferredColorScheme(.light)
             // Text follows the iPhone's size setting, up to a point where the tighter
             // layouts (pills, tab bar, pins) still hold together.
@@ -33,6 +35,7 @@ struct GroundsApp: App {
             }
             .onAppear {
                 store.attach(auth: auth)
+                notifications.attach(auth: auth, community: community, favorites: favorites)
                 if auth.isLoggedIn { syncProfile() }
             }
             .onChange(of: auth.isLoggedIn) { _, isLoggedIn in

@@ -45,17 +45,29 @@ class SocialService: ObservableObject {
     @Published var inviteError: String?
 
     // MARK: Founding Member goal
-    /// People who actually joined through this user's invite link (verifiable, unlike
-    /// "invites sent": iOS doesn't tell apps whether a shared link was really sent).
+    /// Invite links this person actually sent: the share sheet reports when a share
+    /// was completed and through which app (Messages, Mail, AirDrop…). Cancelled
+    /// shares, Copy, Save and Print don't count.
+    @Published private(set) var invitesSentCount = UserDefaults.standard.integer(forKey: SocialService.invitesSentKey)
+    /// People who joined through this person's link (shown in their friends list).
     @Published private(set) var invitesJoinedCount = 0
     static let foundingMemberGoal = 5
+    static let invitesSentKey = "grounds.invitesSent"
     private static let foundingMemberKey = "grounds.foundingMember"
     private static let invitePromptSeenKey = "grounds.invitePromptSeen"
 
-    /// Sticky once earned, so the badge never disappears if a friend later leaves.
+    /// Sticky once earned.
     var isFoundingMember: Bool {
-        invitesJoinedCount >= Self.foundingMemberGoal
+        invitesSentCount >= Self.foundingMemberGoal
             || UserDefaults.standard.bool(forKey: Self.foundingMemberKey)
+    }
+
+    func recordInviteSent() {
+        invitesSentCount += 1
+        UserDefaults.standard.set(invitesSentCount, forKey: Self.invitesSentKey)
+        if invitesSentCount >= Self.foundingMemberGoal {
+            UserDefaults.standard.set(true, forKey: Self.foundingMemberKey)
+        }
     }
 
     /// The "Invite 5 coffee lovers" screen shows once after sign-up; skippable.
@@ -356,9 +368,6 @@ class SocialService: ObservableObject {
             }
             friends = friendsList
             invitesJoinedCount = joinedViaMyInvite
-            if joinedViaMyInvite >= Self.foundingMemberGoal {
-                UserDefaults.standard.set(true, forKey: Self.foundingMemberKey)
-            }
             incomingRequests = incoming
             outgoingRequests = outgoing
             errorMessage = nil
@@ -426,7 +435,7 @@ class SocialService: ObservableObject {
             let (results, _) = try await publicDB.records(matching: query, resultsLimit: 200)
             challenges = results.compactMap { _, result in
                 guard let record = try? result.get(),
-                      let typeRaw = record["type"] as? String, let type = ChallengeType(rawValue: typeRaw),
+                      let typeRaw = record["type"] as? String, let type = ChallengeType.stored(typeRaw),
                       let durationRaw = record["duration"] as? Int, let duration = ChallengeDuration(rawValue: durationRaw),
                       let startDate = record["startDate"] as? Date,
                       let endDate = record["endDate"] as? Date,

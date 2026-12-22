@@ -813,6 +813,7 @@ struct InfoRow: View {
 struct CheckInConfirmView: View {
     let shop: CoffeeShop
     @EnvironmentObject var auth: AuthService
+    @EnvironmentObject var notifications: NotificationManager
     @EnvironmentObject var community: CommunityService
     @Environment(\.dismiss) var dismiss
 
@@ -886,6 +887,7 @@ struct CheckInConfirmView: View {
                 photo:    selectedImage,
                 caption:  nil
             )
+            notifications.refresh()   // streak and nearby plans change after a check-in
             isSharing = false
             dismiss()
         }

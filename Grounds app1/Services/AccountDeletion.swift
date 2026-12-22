@@ -111,11 +111,12 @@ enum AccountDeletion {
         for key in ["grounds.favoriteShops", "grounds.foundingMember",
                     "grounds.invitePromptSeen", "hiddenReviewerIDs",
                     "grounds.spotLists", "grounds.tipsGiven",
-                    "grounds.tourSeen", "grounds.claimedUsername"] {
+                    "grounds.tourSeen", "grounds.claimedUsername",
+                    "grounds.savedDates", "grounds.invitesSent", "grounds.nearbyAlerted", "grounds.nearbyScheduled",
+                    "grounds.notifyPromptSeen", "grounds.notify.nearby", "grounds.notify.streak",
+                    "grounds.notify.saved", "grounds.notify.weekly"] {
             defaults.removeObject(forKey: key)
         }
-        let avatar = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("avatar_\(userID).jpg")
-        try? FileManager.default.removeItem(at: avatar)
+        AvatarStore.delete(userID: userID)
     }
 }

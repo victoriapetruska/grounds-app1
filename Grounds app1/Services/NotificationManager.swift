@@ -1,0 +1,218 @@
+import Foundation
+import Combine
+import CoreLocation
+import UserNotifications
+import UIKit
+
+/// Grounds' notifications, all scheduled on the phone (there's no server):
+/// streak reminders, saved-spot nudges, the weekly race, a comeback after a quiet
+/// week, and "a shop you haven't tried is nearby" (iOS fires those itself when you
+/// arrive, using the normal While Using location permission).
+@MainActor
+final class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
+
+    enum Kind: String, CaseIterable, Identifiable {
+        case nearby, streak, saved, weekly
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .nearby: return "Shops nearby"
+            case .streak: return "Streak reminders"
+            case .saved:  return "Saved spots"
+            case .weekly: return "Weekly race"
+            }
+        }
+        var detail: String {
+            switch self {
+            case .nearby: return "When you're near a well-rated shop you haven't tried"
+            case .streak: return "The evening your streak would end"
+            case .saved:  return "A few days after you save a shop you haven't visited"
+            case .weekly: return "Before Brew League resets, and after a quiet week"
+            }
+        }
+        var key: String { "grounds.notify.\(rawValue)" }
+    }
+
+    @Published private(set) var status: UNAuthorizationStatus = .notDetermined
+    @Published private(set) var enabled: Set<Kind> = []
+    /// Set when someone taps a notification about a shop; the map opens it.
+    @Published var shopToOpen: CoffeeShop?
+
+    static let promptSeenKey = "grounds.notifyPromptSeen"
+    private static let alertedKey = "grounds.nearbyAlerted"      // shopID → last alerted
+    private let center = UNUserNotificationCenter.current()
+
+    private weak var auth: AuthService?
+    private weak var community: CommunityService?
+    private weak var favorites: FavoritesStore?
+    private var lastShops: [CoffeeShop] = []
+    private var lastLocation: CLLocation?
+    private var refreshTask: Task<Void, Never>?
+
+    override init() {
+        super.init()
+        enabled = Set(Kind.allCases.filter { UserDefaults.standard.bool(forKey: $0.key) })
+        center.delegate = self
+        Task { await updateStatus() }
+    }
+
+    func attach(auth: AuthService, community: CommunityService, favorites: FavoritesStore) {
+        self.auth = auth
+        self.community = community
+        self.favorites = favorites
+    }
+
+    var shouldOfferPrompt: Bool {
+        status == .notDetermined && !UserDefaults.standard.bool(forKey: Self.promptSeenKey)
+    }
+
+    func updateStatus() async {
+        status = await center.notificationSettings().authorizationStatus
+    }
+
+    /// Asks iOS once; on yes, turns every kind on.
+    @discardableResult
+    func requestPermission() async -> Bool {
+        UserDefaults.standard.set(true, forKey: Self.promptSeenKey)
+        let granted = (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+        await updateStatus()
+        if granted {
+            for kind in Kind.allCases { set(kind, on: true, refresh: false) }
+            refresh()
+        }
+        return granted
+    }
+
+    func set(_ kind: Kind, on: Bool, refresh doRefresh: Bool = true) {
+        UserDefaults.standard.set(on, forKey: kind.key)
+        if on { enabled.insert(kind) } else { enabled.remove(kind) }
+        if doRefresh { refresh() }
+    }
+
+    /// Re-plans everything. Call when shops load, after a check-in or a save, and when
+    /// the app comes forward. Coalesced, so bursts of calls do the work once.
+    func refresh(shops: [CoffeeShop]? = nil, location: CLLocation? = nil) {
+        if let shops, !shops.isEmpty { lastShops = shops }
+        if let location { lastLocation = location }
+        refreshTask?.cancel()
+        refreshTask = Task {
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            await reschedule()
+        }
+    }
+
+    /// Account deletion / sign out: nothing more should arrive.
+    func removeAll() {
+        center.removeAllPendingNotificationRequests()
+        UserDefaults.standard.removeObject(forKey: Self.alertedKey)
+    }
+
+    // MARK: - Scheduling
+
+    private func reschedule() async {
+        await updateStatus()
+        let pending = await center.pendingNotificationRequests()
+        let ours = pending.map(\.identifier).filter { $0.hasPrefix("grounds.") }
+        guard status == .authorized || status == .provisional,
+              let auth, let community, let favorites else {
+            center.removePendingNotificationRequests(withIdentifiers: ours)
+            return
+        }
+
+        let checkIns = await community.fetchCheckIns(forUserID: auth.currentUser.id, limit: 200)
+        let visited = Set(checkIns.map(\.shopID))
+        let planner = NotificationPlanner(now: Date())
+        func shop(_ s: CoffeeShop) -> NotificationPlanner.Shop {
+            .init(id: s.id, name: s.name, latitude: s.latitude, longitude: s.longitude, rating: s.rating)
+        }
+
+        var timeKinds = Set<NotificationPlanner.Planned.Kind>()
+        if enabled.contains(.streak) { timeKinds.insert(.streak) }
+        if enabled.contains(.saved)  { timeKinds.insert(.saved) }
+        if enabled.contains(.weekly) { timeKinds.formUnion([.weekly, .comeback]) }
+
+        let planned = planner.plan(
+            checkInDates: checkIns.map(\.timestamp),
+            visitedShopIDs: visited,
+            saved: favorites.favorites.map { (shop($0), favorites.savedDate($0.id) ?? Date()) },
+            nearbyUnvisitedCount: lastShops.filter { !visited.contains($0.id) }.count,
+            hasFriendsOrCheckIns: !checkIns.isEmpty,
+            enabled: timeKinds)
+
+        // Nearby: note which earlier alerts have fired (no longer pending), so the same
+        // shop isn't suggested again for two weeks.
+        var alerted = (UserDefaults.standard.dictionary(forKey: Self.alertedKey) as? [String: Date]) ?? [:]
+        let pendingNearby = Set(ours.filter { $0.hasPrefix("grounds.nearby.") })
+        for id in (UserDefaults.standard.stringArray(forKey: "grounds.nearbyScheduled") ?? [])
+        where !pendingNearby.contains(id) {
+            alerted[String(id.dropFirst("grounds.nearby.".count))] = Date()
+        }
+        let twoWeeksAgo = Date().addingTimeInterval(-14 * 86_400)
+        alerted = alerted.filter { $0.value > twoWeeksAgo }
+        UserDefaults.standard.set(alerted, forKey: Self.alertedKey)
+
+        let locationOK = [.authorizedWhenInUse, .authorizedAlways].contains(CLLocationManager().authorizationStatus)
+        let nearby = enabled.contains(.nearby) && locationOK
+            ? planner.nearbyAlerts(
+                shops: lastShops.map(shop), visitedShopIDs: visited, recentlyAlerted: Set(alerted.keys),
+                userLatitude: lastLocation?.coordinate.latitude, userLongitude: lastLocation?.coordinate.longitude)
+            : []
+
+        // Replace everything we scheduled before with the fresh plan.
+        center.removePendingNotificationRequests(withIdentifiers: ours)
+        let shopsByID = Dictionary((lastShops + favorites.favorites).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+
+        for p in planned {
+            let content = makeContent(title: p.title, body: p.body, shop: p.shopID.flatMap { shopsByID[$0] })
+            let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: p.fireDate)
+            let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+            try? await center.add(UNNotificationRequest(identifier: "grounds.\(p.id)", content: content, trigger: trigger))
+        }
+        var scheduledNearby: [String] = []
+        for a in nearby {
+            let region = CLCircularRegion(center: CLLocationCoordinate2D(latitude: a.latitude, longitude: a.longitude),
+                                          radius: 150, identifier: a.id)
+            region.notifyOnEntry = true
+            region.notifyOnExit = false
+            let content = makeContent(title: a.title, body: a.body, shop: shopsByID[a.shopID])
+            let id = "grounds.\(a.id)"
+            try? await center.add(UNNotificationRequest(
+                identifier: id, content: content,
+                trigger: UNLocationNotificationTrigger(region: region, repeats: false)))
+            scheduledNearby.append(id)
+        }
+        UserDefaults.standard.set(scheduledNearby, forKey: "grounds.nearbyScheduled")
+        #if DEBUG
+        print("[Grounds] Notifications planned: \(planned.map { "\($0.id)@\($0.fireDate)" }) nearby: \(nearby.map(\.shopID))")
+        #endif
+    }
+
+    private func makeContent(title: String, body: String, shop: CoffeeShop?) -> UNMutableNotificationContent {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        if let shop, let data = try? JSONEncoder().encode(shop) {
+            content.userInfo = ["shop": data]
+        }
+        return content
+    }
+
+    // MARK: - Delegate
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                            willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .sound]
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                            didReceive response: UNNotificationResponse) async {
+        let data = response.notification.request.content.userInfo["shop"] as? Data
+        await MainActor.run {
+            if let data, let shop = try? JSONDecoder().decode(CoffeeShop.self, from: data) {
+                shopToOpen = shop
+            }
+        }
+    }
+}

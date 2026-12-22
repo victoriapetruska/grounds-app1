@@ -35,8 +35,7 @@ struct BrewLeagueView: View {
         allEntries.sorted { $0.currentStreak > $1.currentStreak }
     }
 
-    // Ranked by all-time check-ins — every shop Grounds surfaces is already independent
-    // (chains are filtered out), so this doubles as the "small biz champion" ranking.
+    // Ranked by all-time check-ins (for "your rank").
     var mostVisitsRanked: [CommunityLeaderboardEntry] {
         allEntries.sorted { $0.totalCheckIns > $1.totalCheckIns }
     }
@@ -97,22 +96,6 @@ struct BrewLeagueView: View {
                                 ForEach(Array(streakRanked.prefix(6).enumerated()), id: \.offset) { i, entry in
                                     LeagueRow(rank: i + 1, entry: entry, isCurrentUser: entry.id == me.id,
                                               metric: entry.currentStreak, metricLabel: "days")
-                                }
-                            }
-                            .padding(.horizontal, 16)
-                        }
-                    }
-
-                    // ── Small biz champion (only once someone has checked in) ─────
-                    if mostVisitsRanked.contains(where: { $0.totalCheckIns > 0 }) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            PaperSectionHeader("Small biz champion", subtitle: "all-time")
-                                .padding(.horizontal, 20)
-                            VStack(spacing: 8) {
-                                ForEach(Array(mostVisitsRanked.filter { $0.totalCheckIns > 0 }.prefix(3).enumerated()),
-                                        id: \.offset) { i, entry in
-                                    LeagueRow(rank: i + 1, entry: entry, isCurrentUser: entry.id == me.id,
-                                              metric: entry.totalCheckIns, metricLabel: "check-ins")
                                 }
                             }
                             .padding(.horizontal, 16)
@@ -255,7 +238,7 @@ struct LeagueMiniStat: View {
     }
 }
 
-// MARK: - Shared ranked row (This Week / Streak Kings / Small Biz Champion)
+// MARK: - Shared ranked row (This Week / Streak Kings)
 
 struct LeagueRow: View {
     let rank: Int

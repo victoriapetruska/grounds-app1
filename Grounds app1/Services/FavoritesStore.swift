@@ -19,6 +19,17 @@ class FavoritesStore: ObservableObject {
 
     private static let key = "grounds.favoriteShops"
     static let listsKey = "grounds.spotLists"
+    /// When each spot was saved, for the "still thinking about it?" nudge.
+    static let savedDatesKey = "grounds.savedDates"
+    private var savedDates: [String: Date] =
+        (UserDefaults.standard.dictionary(forKey: savedDatesKey) as? [String: Date]) ?? [:]
+
+    func savedDate(_ shopID: String) -> Date? { savedDates[shopID] }
+
+    private func setSavedDate(_ shopID: String, _ date: Date?) {
+        savedDates[shopID] = date
+        UserDefaults.standard.set(savedDates, forKey: Self.savedDatesKey)
+    }
 
     init() { load() }
 
@@ -75,10 +86,12 @@ class FavoritesStore: ObservableObject {
         if let idx = favorites.firstIndex(where: { $0.id == shop.id }) {
             favorites.remove(at: idx)
             removeFromAllLists(shop.id)
+            setSavedDate(shop.id, nil)
         } else {
             var saved = shop
             saved.isFavorited = true
             favorites.insert(saved, at: 0)   // most recently saved first
+            setSavedDate(shop.id, Date())
         }
         save()
     }
@@ -97,6 +110,7 @@ class FavoritesStore: ObservableObject {
     func remove(_ shopID: String) {
         favorites.removeAll { $0.id == shopID }
         removeFromAllLists(shopID)
+        setSavedDate(shopID, nil)
         save()
     }
 
@@ -104,6 +118,8 @@ class FavoritesStore: ObservableObject {
     func removeAll() {
         favorites = []
         lists = []
+        savedDates = [:]
+        UserDefaults.standard.removeObject(forKey: Self.savedDatesKey)
         UserDefaults.standard.removeObject(forKey: Self.key)
         UserDefaults.standard.removeObject(forKey: Self.listsKey)
     }
