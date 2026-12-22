@@ -146,7 +146,8 @@ struct TourOverlay: View {
     @ViewBuilder
     private func placedCard(in geo: GeometryProxy, hole: CGRect?) -> some View {
         let sized = card.frame(maxWidth: 420).padding(.horizontal, 20)
-        if let hole, hole.midY > geo.size.height / 2 {
+        // Above when there's more room above the spotlight than below it.
+        if let hole, hole.minY > geo.size.height - hole.maxY {
             VStack { Spacer(minLength: 64); sized }
                 .frame(height: max(0, hole.minY - 14))
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

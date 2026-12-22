@@ -3,7 +3,7 @@ import Foundation
 /// Badges anyone can earn, each from real activity: check-ins, shops, reviews,
 /// streaks and friends. Nothing is awarded for opening the app.
 struct GroundsBadge: Identifiable, Equatable {
-    enum Metric { case checkIns, shops, streak, reviews, friends }
+    enum Metric { case checkIns, shops, streak, reviews, friends, invitesJoined }
 
     let id: String
     let name: String
@@ -21,10 +21,12 @@ struct GroundsBadge: Identifiable, Equatable {
         .init(id: "good_company",name: "Good company", detail: "Add 5 friends",                  icon: "person.2.fill",       metric: .friends,  goal: 5),
         .init(id: "trailblazer", name: "Trailblazer",  detail: "Visit 25 different shops",       icon: "flag.fill",           metric: .shops,    goal: 25),
         .init(id: "century",     name: "Century",      detail: "Check in 100 times",             icon: "rosette",             metric: .checkIns, goal: 100),
+        .init(id: "founding",    name: "Founding member", detail: "Invite \(SocialService.foundingMemberGoal) friends who join Grounds",
+              icon: "seal.fill", metric: .invitesJoined, goal: SocialService.foundingMemberGoal),
     ]
 
     /// Where someone stands on this badge, capped at the goal.
-    func progress(stats: CoffeeStats?, friends: Int) -> Int {
+    func progress(stats: CoffeeStats?, friends: Int, invitesJoined: Int = 0) -> Int {
         let value: Int
         switch metric {
         case .checkIns: value = stats?.checkIns ?? 0
@@ -32,11 +34,12 @@ struct GroundsBadge: Identifiable, Equatable {
         case .streak:   value = stats?.longestStreak ?? 0
         case .reviews:  value = stats?.reviewsWritten ?? 0
         case .friends:  value = friends
+        case .invitesJoined: value = invitesJoined
         }
         return min(value, goal)
     }
 
-    func isEarned(stats: CoffeeStats?, friends: Int) -> Bool {
-        progress(stats: stats, friends: friends) >= goal
+    func isEarned(stats: CoffeeStats?, friends: Int, invitesJoined: Int = 0) -> Bool {
+        progress(stats: stats, friends: friends, invitesJoined: invitesJoined) >= goal
     }
 }

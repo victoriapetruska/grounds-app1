@@ -277,7 +277,8 @@ struct ProfileTabView: View {
                         }
 
                         // ── Badges ────────────────────────────────────────────────
-                        BadgesSection(stats: badgeStats, friends: social.friends.count)
+                        BadgesSection(stats: badgeStats, friends: social.friends.count,
+                                      invitesJoined: social.invitesJoinedCount)
                             .tourAnchor("profile.badges")
                             .id("profile.badges")
                             .padding(.horizontal, 20)
@@ -409,7 +410,7 @@ struct ProfileTabView: View {
                 .task(id: tourFocus) {
                     guard let focus = tourFocus, focus.hasPrefix("profile.") else { return }
                     try? await Task.sleep(for: .milliseconds(150))
-                    withAnimation(.easeInOut(duration: 0.35)) { scroller.scrollTo(focus, anchor: .center) }
+                    withAnimation(.easeInOut(duration: 0.35)) { scroller.scrollTo(focus, anchor: UnitPoint(x: 0.5, y: 0.78)) }
                 }
                 }
             }
