@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Grounds · Review shop claims</title>
+<meta name="theme-color" content="#F4EAD8">
+<link rel="icon" href="../assets/grounds-pin.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="owners.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap">
+    <a class="wordmark" href="./"><img src="../assets/grounds-pin.svg" alt="">grounds <span class="for-shops">admin</span></a>
+    <nav id="account" hidden><span id="account-email"></span><button class="link" id="sign-out" type="button">Sign out</button></nav>
+  </div>
+</header>
+
+<main class="wrap portal">
+  <section data-view="loading"><p class="muted">Loading…</p></section>
+  <section data-view="setup" hidden><div class="card narrow"><h1>Not connected</h1><p>Fill in <code>owners/config.js</code> first.</p></div></section>
+
+  <section data-view="signin" hidden>
+    <form class="card narrow" id="signin-form">
+      <h1>Admin sign in</h1>
+      <label>Email<input name="email" type="email" autocomplete="email" required></label>
+      <button class="btn" type="submit">Email me a sign-in link</button>
+      <p class="msg" role="status"></p>
+    </form>
+  </section>
+
+  <section data-view="sent" hidden>
+    <div class="card narrow"><h1>Check your email</h1><p>Open the link sent to <strong id="sent-to"></strong>.</p></div>
+  </section>
+
+  <section data-view="denied" hidden>
+    <div class="card narrow"><h1>Not an admin</h1><p>This account isn't on the admin list. Add it in Supabase (see <code>supabase/README.md</code>).</p></div>
+  </section>
+
+  <section data-view="dashboard" hidden>
+    <h1>Shop claims</h1>
+    <p class="muted">Before approving, call the shop's number on Google Maps and confirm the person works there.</p>
+    <div id="pending"></div>
+    <h2 style="margin-top:32px">Live and upcoming offers</h2>
+    <div id="offers"></div>
+    <h2 style="margin-top:32px">Reviewed claims</h2>
+    <div id="reviewed"></div>
+  </section>
+</main>
+
+<script src="config.js"></script>
+<script type="module" src="admin.js"></script>
+</body>
+</html>
