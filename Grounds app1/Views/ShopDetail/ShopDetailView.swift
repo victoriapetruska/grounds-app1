@@ -19,6 +19,9 @@ struct ShopDetailView: View {
     @EnvironmentObject var auth: AuthService
     @EnvironmentObject var community: CommunityService
     @EnvironmentObject var favorites: FavoritesStore
+    @EnvironmentObject var promos: ShopPromoService
+    @State private var ownerProfile: OwnerShopProfile?
+    @State private var offerToShow: ShopOffer?
     @Environment(\.dismiss) var dismiss
     @State private var selectedTab = 0
     @State private var showCheckIn = false
@@ -249,6 +252,14 @@ struct ShopDetailView: View {
                                 .foregroundStyle(G.darkRoast.opacity(0.8))
                         }
 
+                        // Offers and story from the shop's verified owner (Grounds for Shops).
+                        ForEach(promos.liveOffers(for: shop.id)) { offer in
+                            ShopOfferCard(offer: offer) { offerToShow = offer }
+                        }
+                        if let ownerProfile {
+                            OwnerStoryCard(profile: ownerProfile)
+                        }
+
                         // Coffee Bar — only when there's something to show, or
                         // when this user has visited and can add details.
                         if !coffeeBarSummary.isEmpty || hasVisited {
@@ -368,6 +379,20 @@ struct ShopDetailView: View {
         }
         .offset(y: closeOffset)
         .task(id: shop.id) { await loadRealData() }
+        .task(id: shop.id) {
+            ownerProfile = nil
+            async let offers: Void = promos.refresh(placeIDs: [shop.id])
+            ownerProfile = await promos.profile(for: shop.id)
+            await offers
+            #if DEBUG
+            if UserDefaults.standard.bool(forKey: "debugShowOffer") {
+                offerToShow = promos.liveOffers(for: shop.id).first
+            }
+            #endif
+        }
+        .fullScreenCover(item: $offerToShow) { offer in
+            OfferRedeemView(offer: offer, shopName: shop.name)
+        }
         .onChange(of: shop) { _, s in favorites.updateIfSaved(s) }
         .sheet(isPresented: $showWriteReview, onDismiss: {
             Task { groundsReviews = await community.reviews(forShopID: shop.id) }

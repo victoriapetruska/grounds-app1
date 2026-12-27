@@ -6,6 +6,7 @@ struct MapTabView: View {
     @StateObject private var vm   = MapViewModel()
     @StateObject private var loc  = LocationService()
     @EnvironmentObject private var notifications: NotificationManager
+    @EnvironmentObject private var promos: ShopPromoService
     @State private var showDetail       = false
     /// True while the map glides to a shop we just opened, so that move doesn't
     /// count as the person panning (which would offer "Search This Area").
@@ -75,7 +76,8 @@ struct MapTabView: View {
                 ForEach(vm.filteredShops) { shop in
                     // Anchored at the bottom so the pin's tip sits on the shop.
                     Annotation(shop.name, coordinate: shop.coordinate, anchor: .bottom) {
-                        ShopPin(shop: shop, isSelected: vm.selectedShop?.id == shop.id)
+                        ShopPin(shop: shop, isSelected: vm.selectedShop?.id == shop.id,
+                                hasOffer: promos.hasOffer(shop.id))
                             .onTapGesture { openShop(shop) }
                     }
                     .annotationTitles(.hidden)
@@ -105,6 +107,19 @@ struct MapTabView: View {
             .onChange(of: vm.shops.count) { _, _ in
                 notifications.refresh(shops: vm.shops, location: loc.location)
             }
+            // Offers from verified shop owners for the shops on the map.
+            .task(id: vm.shops.map(\.id)) {
+                await promos.refresh(placeIDs: vm.shops.map(\.id))
+            }
+            #if DEBUG
+            // Testing: -debugOpenShop <place ID> opens that shop once it's on the map.
+            .onChange(of: vm.shops.count) { _, _ in
+                guard let id = UserDefaults.standard.string(forKey: "debugOpenShop"),
+                      vm.selectedShop == nil, let shop = vm.shops.first(where: { $0.id == id }) else { return }
+                UserDefaults.standard.removeObject(forKey: "debugOpenShop")
+                openShop(shop)
+            }
+            #endif
             // Tapped a notification about a shop: open its page.
             .task(id: notifications.shopToOpen?.id) {
                 guard let shop = notifications.shopToOpen else { return }
@@ -395,6 +410,7 @@ enum NearbySheetState {
 struct ShopPin: View {
     let shop: CoffeeShop
     let isSelected: Bool
+    var hasOffer: Bool = false
 
     /// The Grounds logo pin. No Google photo per pin, which saves a billed
     /// request for every shop on the map.
@@ -403,7 +419,11 @@ struct ShopPin: View {
     var body: some View {
         GroundsPinMark(selected: isSelected)
             .frame(width: height * GroundsPinShape.aspect, height: height)
+            .overlay(alignment: .topTrailing) {
+                if hasOffer { OfferPinBadge(size: isSelected ? 22 : 17).offset(x: 7, y: -5) }
+            }
             .animation(.spring(response: 0.3), value: isSelected)
+            .accessibilityLabel(hasOffer ? "\(shop.name), has an offer" : shop.name)
     }
 }
 
@@ -844,6 +864,7 @@ struct NearbyListRow: View {
     let shop: CoffeeShop
     var distanceMiles: Double? = nil
     @EnvironmentObject var favorites: FavoritesStore
+    @EnvironmentObject var promos: ShopPromoService
 
     var body: some View {
         HStack(spacing: 12) {
@@ -856,6 +877,7 @@ struct NearbyListRow: View {
                         .foregroundStyle(G.darkRoast)
                         .lineLimit(1)
                     Spacer()
+                    if promos.hasOffer(shop.id) { OfferChip() }
                     if favorites.isFavorited(shop.id) {
                         Image(systemName: "heart.fill")
                             .font(.system(size: 12))

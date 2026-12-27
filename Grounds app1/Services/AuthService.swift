@@ -20,6 +20,15 @@ class AuthService: NSObject, ObservableObject {
     private func restoreSessionIfPossible() {
         guard let appleUserID = defaults.string(forKey: appleUserIDKey) else { return }
 
+        // Use the saved account right away, so nothing at launch (Profile, posts,
+        // check-ins) runs under the placeholder "me" account while Apple confirms
+        // the sign-in below. If Apple says it was revoked, the session is cleared.
+        if let data = defaults.data(forKey: storedUserKey),
+           let user = try? JSONDecoder().decode(User.self, from: data), user.id == appleUserID {
+            currentUser = user
+            isLoggedIn = true
+        }
+
         ASAuthorizationAppleIDProvider().getCredentialState(forUserID: appleUserID) { [weak self] state, _ in
             guard let self else { return }
             DispatchQueue.main.async {

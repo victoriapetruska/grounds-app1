@@ -13,6 +13,10 @@ struct ProfileTabView: View {
     @State private var avatarImage: UIImage?
     @State private var myCheckIns: [CommunityCheckIn] = []
     @State private var isLoadingActivity = false
+    @State private var myPosts: MyPosts?
+    @State private var isLoadingPosts = false
+    @State private var postsFailed = false
+    @State private var activityViewer: PhotoViewerItem?
     // Saved spots open the same ShopDetailView as the map, backed by a view model
     // owned here so it doesn't depend on whatever the map tab has loaded.
     @StateObject private var savedDetailVM = MapViewModel()
@@ -108,7 +112,28 @@ struct ProfileTabView: View {
         isLoadingActivity = true
         myCheckIns = await community.fetchCheckIns(forUserID: user.id)
         isLoadingActivity = false
+        async let posts: Void = loadPosts()
         badgeStats = try? await community.coffeeStats(userID: user.id)
+        await posts
+    }
+
+    private func loadPosts() async {
+        isLoadingPosts = true
+        do {
+            myPosts = try await community.myPosts(userID: user.id)
+            postsFailed = false
+        } catch {
+            postsFailed = myPosts == nil
+        }
+        isLoadingPosts = false
+    }
+
+    /// Recent check-ins that have a photo, for tapping through from Recent activity.
+    private var activityPhotos: [MyPhoto] {
+        myCheckIns.prefix(6).compactMap { c in
+            c.photoURL.map { MyPhoto(id: c.id, url: $0, shopID: c.shopID, shopName: c.shopName,
+                                     date: c.timestamp, caption: c.caption, fromReview: false) }
+        }
     }
 
     var body: some View {
@@ -237,12 +262,50 @@ struct ProfileTabView: View {
                                 PaperSectionHeader("Recent activity")
                                 VStack(spacing: 8) {
                                     ForEach(myCheckIns.prefix(6)) { checkIn in
-                                        ActivityRow(checkIn: checkIn)
+                                        if let i = activityPhotos.firstIndex(where: { $0.id == checkIn.id }) {
+                                            Button { activityViewer = PhotoViewerItem(photos: activityPhotos, start: i) } label: {
+                                                ActivityRow(checkIn: checkIn)
+                                            }
+                                            .buttonStyle(.pressable)
+                                        } else {
+                                            ActivityRow(checkIn: checkIn)
+                                        }
                                     }
                                 }
                             }
                             .padding(.horizontal, 20)
                         }
+
+                        // ── Check-ins still uploading ──────────────────────────────
+                        if community.pendingUploads > 0 {
+                            Button { Task { await community.uploadPendingCheckIns() } } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "icloud.and.arrow.up")
+                                        .foregroundStyle(G.stampRed)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(community.pendingUploads == 1 ? "1 check-in waiting to upload"
+                                             : "\(community.pendingUploads) check-ins waiting to upload")
+                                            .font(G.sans(14, weight: .semibold))
+                                            .foregroundStyle(G.darkRoast)
+                                        Text("Saved on this phone. Tap to try now.")
+                                            .font(G.sans(12))
+                                            .foregroundStyle(G.lightRoast)
+                                    }
+                                    Spacer()
+                                }
+                                .padding(12)
+                                .background(G.kraft)
+                                .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
+                            }
+                            .buttonStyle(.pressable)
+                            .padding(.horizontal, 20)
+                        }
+
+                        // ── Your photos and reviews ─────────────────────────────────
+                        YourPostsSection(posts: myPosts, isLoading: isLoadingPosts, failed: postsFailed && !myCheckIns.isEmpty) {
+                            Task { await loadPosts() }
+                        }
+                        .padding(.horizontal, 20)
 
                         // ── Stamp card ────────────────────────────────────────────
                         if !visitedShops.isEmpty {
@@ -462,7 +525,10 @@ struct ProfileTabView: View {
             }
         }
         .onAppear { loadAvatarFromDisk() }
-        .task { await loadActivity() }
+        .task(id: user.id) { await loadActivity() }   // reloads if the account changes
+        // New check-ins (including queued ones that just uploaded) refresh your posts.
+        .onChange(of: community.recentCheckIns.first?.id) { _, _ in Task { await loadActivity() } }
+        .fullScreenCover(item: $activityViewer) { MyPhotoViewer(photos: $0.photos, startIndex: $0.start) }
         .onChange(of: selectedPhotoItem) { _, newItem in
             Task {
                 if let data = try? await newItem?.loadTransferable(type: Data.self),

@@ -8,6 +8,7 @@ struct GroundsApp: App {
     @StateObject private var social = SocialService()
     @StateObject private var favorites = FavoritesStore()
     @StateObject private var notifications = NotificationManager()
+    @StateObject private var promos = ShopPromoService()
 
     var body: some Scene {
         WindowGroup {
@@ -24,6 +25,7 @@ struct GroundsApp: App {
             .environmentObject(social)
             .environmentObject(favorites)
             .environmentObject(notifications)
+            .environmentObject(promos)
             .preferredColorScheme(.light)
             // Text follows the iPhone's size setting, up to a point where the tighter
             // layouts (pills, tab bar, pins) still hold together.

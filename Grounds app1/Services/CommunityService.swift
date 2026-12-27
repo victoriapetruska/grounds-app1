@@ -13,6 +13,23 @@ struct CommunityCheckIn: Identifiable {
     let caption: String?
 }
 
+/// A photo this person posted: on a check-in or in a review.
+struct MyPhoto: Identifiable, Hashable {
+    let id: String
+    let url: URL
+    let shopID: String
+    let shopName: String
+    let date: Date
+    let caption: String?
+    let fromReview: Bool
+}
+
+struct MyPosts {
+    var photos: [MyPhoto] = []
+    var reviews: [Review] = []
+    var shopNames: [String: String] = [:]
+}
+
 /// Real per-user stats aggregated from CloudKit check-in records — no invented numbers.
 struct CommunityLeaderboardEntry: Identifiable {
     let id: String          // Apple user identifier (stable, unlike userName)
@@ -55,51 +72,147 @@ class CommunityService: ObservableObject {
         (try? await container.accountStatus()) == .available
     }
 
-    /// Posts a check-in to the community feed. Best-effort: failures are surfaced via
-    /// `errorMessage` but never block the local check-in that already happened.
+    /// Posts a check-in to the community feed. It's saved on the phone FIRST (with
+    /// its photo), then uploaded; if the upload fails (no signal, iCloud signed out,
+    /// app closed mid-upload) it stays queued and is retried automatically, so a
+    /// check-in and its photo are never lost.
     func postCheckIn(shopID: String, shopName: String, userID: String, userName: String, photo: UIImage?, caption: String?) async {
+        let pending = PendingCheckIn(id: UUID().uuidString, shopID: shopID, shopName: shopName,
+                                     userID: userID, userName: userName, timestamp: Date(),
+                                     caption: caption?.isEmpty == false ? caption : nil)
+        CheckInOutbox.add(pending, photo: photo.flatMap(Self.reviewPhotoData))
+        pendingUploads = CheckInOutbox.all().count
+        await uploadPendingCheckIns()
+    }
+
+    /// Check-ins saved on the phone that haven't reached CloudKit yet.
+    @Published private(set) var pendingUploads = CheckInOutbox.all().count
+    private var isUploading = false
+
+    /// Uploads queued check-ins. Called after each check-in, at launch and whenever
+    /// the app comes back to the foreground.
+    func uploadPendingCheckIns() async {
+        guard !isUploading else { return }
+        let queue = CheckInOutbox.all()
+        pendingUploads = queue.count
+        guard !queue.isEmpty else { return }
+        isUploading = true
+        defer { isUploading = false }
+
         guard await isICloudAvailable() else {
-            errorMessage = "Sign in to iCloud in Settings to share check-ins with the community."
+            errorMessage = "Your check-in is saved on this phone. Sign in to iCloud in Settings and it'll be shared automatically."
             return
         }
 
-        let record = CKRecord(recordType: Self.recordType)
-        record["shopID"]    = shopID
-        record["shopName"]  = shopName
-        record["userID"]    = userID
-        record["userName"]  = userName
-        record["timestamp"] = Date()
-        record["hasPhoto"]  = photo != nil ? 1 : 0
-        if let caption, !caption.isEmpty { record["caption"] = caption }
+        var uploaded = 0
+        for item in queue {
+            // A fixed record name per check-in makes retries safe: if an earlier
+            // attempt actually reached CloudKit, the retry is recognized, not duplicated.
+            let record = CKRecord(recordType: Self.recordType, recordID: CKRecord.ID(recordName: "checkin_\(item.id)"))
+            record["shopID"]    = item.shopID
+            record["shopName"]  = item.shopName
+            record["userID"]    = item.userID
+            record["userName"]  = item.userName
+            record["timestamp"] = item.timestamp
+            if let caption = item.caption { record["caption"] = caption }
+            let photoURL = CheckInOutbox.photoURL(for: item.id)
+            let hasPhoto = FileManager.default.fileExists(atPath: photoURL.path)
+            record["hasPhoto"] = hasPhoto ? 1 : 0
+            if hasPhoto { record["photo"] = CKAsset(fileURL: photoURL) }
 
-        var tempFileURL: URL?
-        if let photo, let data = photo.jpegData(compressionQuality: 0.7) {
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".jpg")
             do {
-                try data.write(to: url)
-                record["photo"] = CKAsset(fileURL: url)
-                tempFileURL = url
+                _ = try await publicDB.save(record)
+                CheckInOutbox.remove(item.id)
+                uploaded += 1
+            } catch let error as CKError where error.code == .serverRecordChanged {
+                CheckInOutbox.remove(item.id)   // already uploaded by an earlier try
+                uploaded += 1
             } catch {
-                // Post without the photo rather than failing the whole check-in.
+                errorMessage = "Your check-in is saved on this phone and will upload when you're back online."
+                print("[Grounds] Check-in upload failed, kept for retry: \(error)")
+                break
             }
         }
-
-        do {
-            _ = try await publicDB.save(record)
-            errorMessage = nil
-            // Refresh published state immediately so every screen observing it (Profile,
-            // leaderboard, activity feed) reflects this check-in right away, rather than
-            // waiting for a view's own "only fetch if empty" first-appearance guard.
+        pendingUploads = CheckInOutbox.all().count
+        if uploaded > 0 {
+            if pendingUploads == 0 { errorMessage = nil }
+            // Refresh published state so every screen (Profile, leaderboard, feed)
+            // reflects the new check-ins right away.
             async let leaderboardRefresh: () = fetchLeaderboard()
             async let recentRefresh: () = fetchRecentCheckIns()
             _ = await (leaderboardRefresh, recentRefresh)
-        } catch {
-            errorMessage = FriendlyError.message(error, couldnt: "share your check-in")
+        }
+    }
+
+    // MARK: - Your posts (Profile)
+
+    /// Every photo and review this person has posted, for their Profile. Uses the
+    /// same indexes as the stats screen: their check-ins by userID, then photos and
+    /// reviews fetched directly by record name (reviews need a check-in, and their
+    /// record names are predictable), so no new CloudKit index is needed.
+    func myPosts(userID: String) async throws -> MyPosts {
+        let query = CKQuery(recordType: Self.recordType, predicate: NSPredicate(format: "userID == %@", userID))
+        let keys = ["shopID", "shopName", "timestamp", "hasPhoto", "caption"]
+        var (results, cursor) = try await publicDB.records(
+            matching: query, desiredKeys: keys, resultsLimit: CKQueryOperation.maximumResults)
+        var checkIns = results.compactMap { try? $1.get() }
+        while let next = cursor {
+            (results, cursor) = try await publicDB.records(
+                continuingMatchFrom: next, desiredKeys: keys, resultsLimit: CKQueryOperation.maximumResults)
+            checkIns += results.compactMap { try? $1.get() }
         }
 
-        if let tempFileURL {
-            try? FileManager.default.removeItem(at: tempFileURL)
+        var shopNames: [String: String] = [:]
+        for r in checkIns {
+            if let id = r["shopID"] as? String, shopNames[id] == nil { shopNames[id] = r["shopName"] as? String }
         }
+
+        // Check-in photos
+        var photos: [MyPhoto] = []
+        let withPhotos = checkIns.filter { ($0["hasPhoto"] as? Int ?? 0) == 1 }
+        for chunk in Self.chunks(withPhotos.map(\.recordID), of: 100) {
+            let fetched = try await publicDB.records(for: chunk, desiredKeys: ["photo"])
+            for r in withPhotos where chunk.contains(r.recordID) {
+                guard let full = try? fetched[r.recordID]?.get(),
+                      let url = (full["photo"] as? CKAsset)?.fileURL else { continue }
+                photos.append(MyPhoto(id: r.recordID.recordName, url: url,
+                                      shopID: r["shopID"] as? String ?? "",
+                                      shopName: r["shopName"] as? String ?? "A coffee shop",
+                                      date: r["timestamp"] as? Date ?? r.creationDate ?? Date(),
+                                      caption: r["caption"] as? String, fromReview: false))
+            }
+        }
+
+        // Reviews (and their photos)
+        var reviews: [Review] = []
+        let reviewIDs = shopNames.keys.map { Self.reviewRecordID(shopID: $0, userID: userID) }
+        for chunk in Self.chunks(reviewIDs, of: 100) {
+            let fetched = try await publicDB.records(for: chunk)
+            for (_, result) in fetched {
+                guard let r = try? result.get(), let shopID = r["shopID"] as? String,
+                      let body = r["body"] as? String else { continue }
+                let urls = (r["photos"] as? [CKAsset] ?? []).compactMap(\.fileURL)
+                let date = r["timestamp"] as? Date ?? r.creationDate ?? Date()
+                reviews.append(Review(
+                    id: r.recordID.recordName, shopID: shopID, userID: userID,
+                    userName: r["userName"] as? String ?? "You", userAvatar: nil,
+                    rating: Double(r["rating"] as? Int64 ?? 0), title: r["title"] as? String ?? "",
+                    body: body, photoURLs: urls.map(\.absoluteString), videoURL: nil, date: date,
+                    likes: 0, isVerifiedVisit: true, isFromGrounds: true, drink: r["drink"] as? String))
+                for (i, url) in urls.enumerated() {
+                    photos.append(MyPhoto(id: "\(r.recordID.recordName)_\(i)", url: url, shopID: shopID,
+                                          shopName: shopNames[shopID] ?? "A coffee shop", date: date,
+                                          caption: nil, fromReview: true))
+                }
+            }
+        }
+        return MyPosts(photos: photos.sorted { $0.date > $1.date },
+                       reviews: reviews.sorted { $0.date > $1.date },
+                       shopNames: shopNames)
+    }
+
+    private nonisolated static func chunks<T>(_ items: [T], of size: Int) -> [[T]] {
+        stride(from: 0, to: items.count, by: size).map { Array(items[$0..<min($0 + size, items.count)]) }
     }
 
     /// Real score for one participant of a Battle challenge, computed live from their check-ins

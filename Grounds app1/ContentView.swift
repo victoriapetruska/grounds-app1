@@ -22,6 +22,7 @@ struct ContentView: View {
     @EnvironmentObject var social: SocialService
     @EnvironmentObject var notifications: NotificationManager
     @EnvironmentObject var favorites: FavoritesStore
+    @EnvironmentObject var community: CommunityService
     @Environment(\.scenePhase) private var scenePhase
     @State private var showNotificationPrompt = false
     // Debug builds can open on a given tab for screenshots:
@@ -91,6 +92,8 @@ struct ContentView: View {
         }
         // "Invite 5 coffee lovers" — once after sign-up, skippable. Held back if the
         // app was opened from someone's invite, so the two screens don't collide.
+        // Check-ins saved on the phone during an earlier session upload at launch.
+        .task { await community.uploadPendingCheckIns() }
         .task {
             await social.fetchFriendsAndRequests(myID: auth.currentUser.id)
             try? await Task.sleep(for: .seconds(0.6))
@@ -118,7 +121,10 @@ struct ContentView: View {
             if id != nil, tourStep == nil { selectedTab = 0 }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { notifications.refresh() }
+            if phase == .active {
+                notifications.refresh()
+                Task { await community.uploadPendingCheckIns() }   // retry queued check-ins
+            }
         }
         .onChange(of: favorites.favorites.map(\.id)) { _, _ in notifications.refresh() }
         .sheet(item: $social.pendingInvite) { inviter in
