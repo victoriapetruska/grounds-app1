@@ -34,7 +34,12 @@ struct ShopDetailView: View {
     @State private var heroIndex = 0
     @State private var coffeeBarReports: [CoffeeBarReport] = []
     @State private var showEditCoffeeBar = false
-    @State private var groundsReviews: [Review] = []
+    @State private var groundsReviews: [Review] = [] {
+        didSet {
+            let ids = groundsReviews.map(\.userID)
+            Task { await ProfilePhotos.shared.refresh(userIDs: ids) }
+        }
+    }
     @State private var hasCheckedInHere = false
     @State private var showNeedsCheckIn = false
     /// People whose reviews this person chose to hide (Apple's "block" requirement
@@ -594,7 +599,11 @@ struct ReviewCard: View {
         PaperCard {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .top) {
-                    AvatarView(name: review.userName, size: 36)
+                    if review.isFromGrounds {
+                        UserAvatar(userID: review.userID, name: review.userName, size: 36)
+                    } else {
+                        AvatarView(name: review.userName, size: 36)
+                    }
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 4) {
                             Text(isMine ? "You" : review.userName)

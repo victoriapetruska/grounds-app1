@@ -93,14 +93,9 @@ struct InviteAcceptView: View {
         ZStack {
             G.parchment.ignoresSafeArea()
             VStack(spacing: 14) {
-                ZStack {
-                    Circle().fill(G.kraft)
-                    Text(String(inviter.name.prefix(1)).uppercased())
-                        .font(G.serif(30, weight: .bold))
-                        .foregroundStyle(G.darkRoast)
-                }
-                .frame(width: 76, height: 76)
-                .overlay(Circle().stroke(G.stampRed, lineWidth: 2))
+                UserAvatar(userID: inviter.id, name: inviter.name, size: 76,
+                           ring: G.stampRed, ringWidth: 2, fill: G.kraft)
+                    .task { await ProfilePhotos.shared.refresh(userIDs: [inviter.id]) }
                 .padding(.top, 28)
 
                 Text("\(inviter.name) invited you")

@@ -141,11 +141,19 @@ struct BrewLeagueView: View {
         .onReceive(timer) { _ in updateCountdown() }
         .task {
             await community.fetchLeaderboard()
+            #if DEBUG
+            if UserDefaults.standard.bool(forKey: "debugFakeLeague") {
+                community.debugSeedLeaderboard(myID: auth.currentUser.id, myName: auth.currentUser.name)
+            }
+            #endif
             if community.recentCheckIns.isEmpty {
                 await community.fetchRecentCheckIns()
             }
         }
         .sheet(item: $openFriend) { FriendProfileView(profile: $0) }
+        .task(id: community.leaderboard.map(\.id)) {
+            await ProfilePhotos.shared.refresh(userIDs: community.leaderboard.map(\.id))
+        }
     }
 
     /// A friend's row opens their profile; everyone else's stays a plain row.
@@ -273,14 +281,8 @@ struct LeagueRow: View {
                 .foregroundStyle(rank <= 3 ? G.stampRed : G.lightRoast)
                 .frame(width: 26, alignment: .leading)
 
-            ZStack {
-                Circle().fill(G.parchment)
-                Text(String(entry.userName.prefix(1)).uppercased())
-                    .font(G.serif(15, weight: .bold))
-                    .foregroundStyle(G.darkRoast)
-            }
-            .frame(width: 36, height: 36)
-            .overlay(Circle().stroke(isCurrentUser ? G.stampRed : G.kraftLine, lineWidth: isCurrentUser ? 1.5 : 1))
+            UserAvatar(userID: entry.id, name: entry.userName, size: 36,
+                       ring: isCurrentUser ? G.stampRed : G.kraftLine, ringWidth: isCurrentUser ? 1.5 : 1)
 
             HStack(spacing: 5) {
                 Text(entry.userName)

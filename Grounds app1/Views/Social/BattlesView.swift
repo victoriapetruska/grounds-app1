@@ -110,6 +110,10 @@ struct BattlesView: View {
             }
         }
         .task { await loadChallenges() }
+        .task(id: challenges.map(\.id)) {
+            await ProfilePhotos.shared.refresh(
+                userIDs: challenges.flatMap { [$0.challengerID, $0.opponentID] } + social.friends.map(\.id))
+        }
         .sheet(isPresented: $showCreateBattle, onDismiss: {
             Task { await loadChallenges() }
         }) {
@@ -242,6 +246,7 @@ struct ActiveBattleCard: View {
     var theirScore:    Int  { iAmChallenger ? challenge.opponentScore   : challenge.challengerScore }
     var myName:        String { iAmChallenger ? challenge.challengerName : challenge.opponentName }
     var theirName:     String { iAmChallenger ? challenge.opponentName   : challenge.challengerName }
+    var theirID:       String { iAmChallenger ? challenge.opponentID     : challenge.challengerID }
     var iAmWinning:    Bool { myScore >= theirScore }
 
     var body: some View {
@@ -269,13 +274,8 @@ struct ActiveBattleCard: View {
                 HStack(alignment: .center, spacing: 0) {
                     // My side
                     VStack(spacing: 4) {
-                        ZStack {
-                            Circle().fill(G.parchment)
-                            Text(String(myName.prefix(1)).uppercased())
-                                .font(G.serif(16, weight: .bold)).foregroundStyle(G.darkRoast)
-                        }
-                        .frame(width: 44, height: 44)
-                        .overlay(Circle().stroke(iAmWinning ? G.stampRed : Color.clear, lineWidth: 2))
+                        UserAvatar(userID: myID, name: myName, size: 44,
+                                   ring: iAmWinning ? G.stampRed : .clear, ringWidth: 2)
                         Text(myName.components(separatedBy: " ").first ?? myName)
                             .font(G.sans(11, weight: .medium)).foregroundStyle(G.darkRoast).lineLimit(1)
                         Text("\(myScore)").font(G.serif(24, weight: .bold))
@@ -293,13 +293,8 @@ struct ActiveBattleCard: View {
 
                     // Their side
                     VStack(spacing: 4) {
-                        ZStack {
-                            Circle().fill(G.parchment)
-                            Text(String(theirName.prefix(1)).uppercased())
-                                .font(G.serif(16, weight: .bold)).foregroundStyle(G.darkRoast)
-                        }
-                        .frame(width: 44, height: 44)
-                        .overlay(Circle().stroke(!iAmWinning ? G.stampRed : Color.clear, lineWidth: 2))
+                        UserAvatar(userID: theirID, name: theirName, size: 44,
+                                   ring: !iAmWinning ? G.stampRed : .clear, ringWidth: 2)
                         Text(theirName.components(separatedBy: " ").first ?? theirName)
                             .font(G.sans(11, weight: .medium)).foregroundStyle(G.darkRoast).lineLimit(1)
                         Text("\(theirScore)").font(G.serif(24, weight: .bold))
@@ -543,13 +538,8 @@ struct FriendPickerRow: View {
     var body: some View {
         Button(action: onTap) {
             HStack(spacing: 12) {
-                ZStack {
-                    Circle().fill(G.parchment)
-                    Text(String(friend.name.prefix(1)).uppercased())
-                        .font(G.serif(15, weight: .bold)).foregroundStyle(G.darkRoast)
-                }
-                .frame(width: 40, height: 40)
-                .overlay(Circle().stroke(isSelected ? G.stampRed : Color.clear, lineWidth: 2))
+                UserAvatar(userID: friend.id, name: friend.name, size: 40,
+                           ring: isSelected ? G.stampRed : .clear, ringWidth: 2)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(friend.name).font(G.sans(14, weight: .semibold)).foregroundStyle(G.darkRoast)
                     Text("@\(friend.username)").font(G.mono(11)).foregroundStyle(G.lightRoast)

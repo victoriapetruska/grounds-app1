@@ -105,7 +105,14 @@ struct ProfileTabView: View {
 
     private func saveAvatar(_ image: UIImage) {
         avatarImage = image
-        AvatarStore.save(image, userID: user.id)
+        let id = user.id
+        Task { await ProfilePhotos.shared.setMyPhoto(image, userID: id) }
+    }
+
+    private func removeAvatar() {
+        avatarImage = nil
+        let id = user.id
+        Task { await ProfilePhotos.shared.removeMyPhoto(userID: id) }
     }
 
     private func loadActivity() async {
@@ -164,7 +171,17 @@ struct ProfileTabView: View {
                                     .frame(width: 84, height: 84)
                                     .overlay(Circle().stroke(G.stampRed, lineWidth: 2))
                                 }
-                                PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
+                                Menu {
+                                    PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
+                                        Label(avatarImage == nil ? "Choose photo" : "Change photo",
+                                              systemImage: "photo.on.rectangle")
+                                    }
+                                    if avatarImage != nil {
+                                        Button("Remove photo", systemImage: "trash", role: .destructive) {
+                                            removeAvatar()
+                                        }
+                                    }
+                                } label: {
                                     Image(systemName: "camera.fill")
                                         .font(.system(size: 11))
                                         .foregroundStyle(G.parchment)
@@ -172,6 +189,7 @@ struct ProfileTabView: View {
                                         .background(G.darkRoast)
                                         .clipShape(Circle())
                                 }
+                                .accessibilityLabel("Profile photo")
                             }
 
                             VStack(spacing: 4) {

@@ -118,6 +118,7 @@ enum AccountDeletion {
             defaults.removeObject(forKey: key)
         }
         AvatarStore.delete(userID: userID)
+        ProfilePhotos.shared.clearAll()
         CheckInOutbox.removeAll()
     }
 }

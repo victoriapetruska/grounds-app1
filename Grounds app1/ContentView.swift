@@ -94,6 +94,11 @@ struct ContentView: View {
         // app was opened from someone's invite, so the two screens don't collide.
         // Check-ins saved on the phone during an earlier session upload at launch.
         .task { await community.uploadPendingCheckIns() }
+        // Your photo shows at once everywhere; an upload that didn't finish retries.
+        .task(id: auth.currentUser.id) {
+            ProfilePhotos.shared.setMe(userID: auth.currentUser.id)
+            await ProfilePhotos.shared.syncPending(userID: auth.currentUser.id)
+        }
         .task {
             await social.fetchFriendsAndRequests(myID: auth.currentUser.id)
             try? await Task.sleep(for: .seconds(0.6))
@@ -124,6 +129,7 @@ struct ContentView: View {
             if phase == .active {
                 notifications.refresh()
                 Task { await community.uploadPendingCheckIns() }   // retry queued check-ins
+                Task { await ProfilePhotos.shared.syncPending(userID: auth.currentUser.id) }
             }
         }
         .onChange(of: favorites.favorites.map(\.id)) { _, _ in notifications.refresh() }

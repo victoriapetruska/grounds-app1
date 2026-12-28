@@ -168,6 +168,9 @@ struct FriendsSection: View {
         }
         .task { await community.fetchLeaderboard() }
         .sheet(item: $openFriend) { FriendProfileView(profile: $0) }
+        .task(id: social.friends.map(\.id) + social.incomingRequests.map(\.fromUserID)) {
+            await ProfilePhotos.shared.refresh(userIDs: social.friends.map(\.id) + social.incomingRequests.map(\.fromUserID))
+        }
     }
 }
 
@@ -178,12 +181,7 @@ struct FriendRequestRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            ZStack {
-                Circle().fill(G.parchment)
-                Text(String(request.fromUserName.prefix(1)).uppercased())
-                    .font(G.serif(15, weight: .bold)).foregroundStyle(G.darkRoast)
-            }
-            .frame(width: 40, height: 40)
+            UserAvatar(userID: request.fromUserID, name: request.fromUserName, size: 40)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(request.fromUserName).font(G.sans(14, weight: .semibold)).foregroundStyle(G.darkRoast)
@@ -223,13 +221,7 @@ struct FriendRow: View {
     var body: some View {
         HStack(spacing: 12) {
             ZStack(alignment: .bottomTrailing) {
-                ZStack {
-                    Circle().fill(G.parchment)
-                    Text(String(profile.name.prefix(1)).uppercased())
-                        .font(G.serif(18, weight: .bold)).foregroundStyle(G.darkRoast)
-                }
-                .frame(width: 48, height: 48)
-                .overlay(Circle().stroke(G.kraftLine, lineWidth: 1))
+                UserAvatar(userID: profile.id, name: profile.name, size: 48)
 
                 if let streak = entry?.currentStreak, streak >= 3 {
                     Image(systemName: "flame.fill")
@@ -359,13 +351,7 @@ struct AddFriendView: View {
                     VStack(spacing: 8) {
                         ForEach(social.searchResults) { result in
                             HStack(spacing: 12) {
-                                ZStack {
-                                    Circle().fill(G.parchment)
-                                    Text(String(result.name.prefix(1)).uppercased())
-                                        .font(G.serif(15, weight: .bold)).foregroundStyle(G.darkRoast)
-                                }
-                                .frame(width: 40, height: 40)
-                                .overlay(Circle().stroke(G.kraftLine, lineWidth: 1))
+                                UserAvatar(userID: result.id, name: result.name, size: 40)
 
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(result.name).font(G.sans(14, weight: .semibold)).foregroundStyle(G.darkRoast)
@@ -399,6 +385,9 @@ struct AddFriendView: View {
         .presentationDetents([.large])
         // Fresh friends and requests, so search shows where you stand with each person.
         .task { await social.fetchFriendsAndRequests(myID: auth.currentUser.id) }
+        .task(id: social.searchResults.map(\.id)) {
+            await ProfilePhotos.shared.refresh(userIDs: social.searchResults.map(\.id))
+        }
     }
 
     @ViewBuilder

@@ -82,8 +82,7 @@ struct FriendProfileView: View {
 
     private var header: some View {
         VStack(spacing: 8) {
-            AvatarView(name: profile.name, size: 88)
-                .overlay(Circle().stroke(G.stampRed, lineWidth: 2))
+            UserAvatar(userID: initial.id, name: profile.name, size: 88, ring: G.stampRed, ringWidth: 2)
             Text(profile.name)
                 .font(G.serif(26, weight: .bold))
                 .foregroundStyle(G.darkRoast)
@@ -216,6 +215,7 @@ struct FriendProfileView: View {
         isLoading = true
         failed = false
         async let profileTask = social.fetchProfile(userID: initial.id)
+        async let photoTask: Void = ProfilePhotos.shared.refresh(userIDs: [initial.id], force: true)
         async let statsTask = try? community.coffeeStats(userID: profile.id)
         async let mineTask = try? community.coffeeStats(userID: auth.currentUser.id)
         do {
@@ -226,6 +226,7 @@ struct FriendProfileView: View {
         stats = await statsTask
         if let mine = await mineTask { myShopIDs = Set(mine.visits.map(\.shopID)) }
         if let fresh = await profileTask, !fresh.username.isEmpty { loaded = fresh }
+        await photoTask
         if stats == nil && posts == nil { failed = true }
         isLoading = false
     }
