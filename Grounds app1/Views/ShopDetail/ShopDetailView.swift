@@ -393,6 +393,11 @@ struct ShopDetailView: View {
             if UserDefaults.standard.bool(forKey: "debugShowOffer") {
                 offerToShow = promos.liveOffers(for: shop.id).first
             }
+            // Screenshots: -debugOpenPhoto YES opens the first shop photo.
+            if UserDefaults.standard.bool(forKey: "debugOpenPhoto") {
+                try? await Task.sleep(for: .seconds(2))
+                photoViewerStart = PhotoViewerStart(index: 0)
+            }
             #endif
         }
         .fullScreenCover(item: $offerToShow) { offer in
@@ -1000,19 +1005,21 @@ struct PhotoViewer: View {
                 .padding(.bottom, 12)
             }
 
+            // Close on the left, like the shop page's own X.
             HStack {
-                if photos.count > 1 {
-                    Text("\(index + 1) of \(photos.count)")
-                        .font(G.mono(12))
-                        .foregroundStyle(.white.opacity(0.85))
-                }
-                Spacer()
                 Button { dismiss() } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(.white)
                         .padding(10)
                         .background(.white.opacity(0.15), in: Circle())
+                }
+                .accessibilityLabel("Close")
+                Spacer()
+                if photos.count > 1 {
+                    Text("\(index + 1) of \(photos.count)")
+                        .font(G.mono(12))
+                        .foregroundStyle(.white.opacity(0.85))
                 }
             }
             .padding(.horizontal, 20)

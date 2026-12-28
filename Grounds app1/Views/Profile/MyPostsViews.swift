@@ -290,9 +290,6 @@ struct MyPhotoViewer: View {
 
             VStack {
                 HStack {
-                    Text("\(index + 1) of \(photos.count)")
-                        .font(G.mono(12)).foregroundStyle(.white.opacity(0.8))
-                    Spacer()
                     Button { dismiss() } label: {
                         Image(systemName: "xmark")
                             .font(.system(size: 15, weight: .bold))
@@ -301,6 +298,9 @@ struct MyPhotoViewer: View {
                             .background(.white.opacity(0.18), in: Circle())
                     }
                     .accessibilityLabel("Close")
+                    Spacer()
+                    Text("\(index + 1) of \(photos.count)")
+                        .font(G.mono(12)).foregroundStyle(.white.opacity(0.8))
                 }
                 .padding(.horizontal, 20)
                 Spacer()
