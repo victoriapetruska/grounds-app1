@@ -4,6 +4,8 @@ import Combine
 struct BrewLeagueView: View {
     @EnvironmentObject var auth: AuthService
     @EnvironmentObject var community: CommunityService
+    @EnvironmentObject var social: SocialService
+    @State private var openFriend: GroundsUserProfile?
     @State private var resetCountdown = ""
     private let timer = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
 
@@ -81,8 +83,10 @@ struct BrewLeagueView: View {
                                 .padding(.horizontal, 20)
                             VStack(spacing: 8) {
                                 ForEach(Array(weeklyRanked.prefix(6).enumerated()), id: \.offset) { i, entry in
-                                    LeagueRow(rank: i + 1, entry: entry, isCurrentUser: entry.id == me.id,
-                                              metric: entry.weeklyShopsVisited, metricLabel: "shops")
+                                    friendLink(entry) {
+                                        LeagueRow(rank: i + 1, entry: entry, isCurrentUser: entry.id == me.id,
+                                                  metric: entry.weeklyShopsVisited, metricLabel: "shops")
+                                    }
                                 }
                             }
                             .padding(.horizontal, 16)
@@ -94,8 +98,10 @@ struct BrewLeagueView: View {
                                 .padding(.horizontal, 20)
                             VStack(spacing: 8) {
                                 ForEach(Array(streakRanked.prefix(6).enumerated()), id: \.offset) { i, entry in
-                                    LeagueRow(rank: i + 1, entry: entry, isCurrentUser: entry.id == me.id,
-                                              metric: entry.currentStreak, metricLabel: "days")
+                                    friendLink(entry) {
+                                        LeagueRow(rank: i + 1, entry: entry, isCurrentUser: entry.id == me.id,
+                                                  metric: entry.currentStreak, metricLabel: "days")
+                                    }
                                 }
                             }
                             .padding(.horizontal, 16)
@@ -138,6 +144,19 @@ struct BrewLeagueView: View {
             if community.recentCheckIns.isEmpty {
                 await community.fetchRecentCheckIns()
             }
+        }
+        .sheet(item: $openFriend) { FriendProfileView(profile: $0) }
+    }
+
+    /// A friend's row opens their profile; everyone else's stays a plain row.
+    @ViewBuilder
+    private func friendLink<Row: View>(_ entry: CommunityLeaderboardEntry, @ViewBuilder row: () -> Row) -> some View {
+        if let friend = social.friends.first(where: { $0.id == entry.id }) {
+            Button { openFriend = friend } label: { row() }
+                .buttonStyle(.pressable)
+                .accessibilityHint("Opens \(friend.name)'s profile")
+        } else {
+            row()
         }
     }
 

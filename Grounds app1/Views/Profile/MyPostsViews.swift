@@ -14,7 +14,12 @@ struct YourPostsSection: View {
     let posts: MyPosts?
     let isLoading: Bool
     let failed: Bool
+    /// nil for your own Profile; a friend's first name on theirs.
+    var ownerName: String? = nil
     var onRetry: () -> Void
+
+    private var photosTitle: String { ownerName == nil ? "Your photos" : "Photos" }
+    private var reviewsTitle: String { ownerName == nil ? "Your reviews" : "Reviews" }
 
     @State private var viewer: PhotoViewerItem?
     @State private var openReview: Review?
@@ -28,7 +33,7 @@ struct YourPostsSection: View {
             if let posts {
                 if !posts.photos.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
-                        sectionHeader("Your photos", count: posts.photos.count,
+                        sectionHeader(photosTitle, count: posts.photos.count,
                                       showAll: posts.photos.count > 6) { showAllPhotos = true }
                         LazyVGrid(columns: columns, spacing: 6) {
                             ForEach(Array(posts.photos.prefix(6).enumerated()), id: \.element.id) { i, photo in
@@ -42,7 +47,7 @@ struct YourPostsSection: View {
                 }
                 if !posts.reviews.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
-                        sectionHeader("Your reviews", count: posts.reviews.count,
+                        sectionHeader(reviewsTitle, count: posts.reviews.count,
                                       showAll: posts.reviews.count > 3) { showAllReviews = true }
                         VStack(spacing: 8) {
                             ForEach(posts.reviews.prefix(3)) { review in
@@ -56,7 +61,7 @@ struct YourPostsSection: View {
                 }
             } else if isLoading {
                 VStack(alignment: .leading, spacing: 10) {
-                    PaperSectionHeader("Your photos")
+                    PaperSectionHeader(photosTitle)
                     LazyVGrid(columns: columns, spacing: 6) {
                         ForEach(0..<3, id: \.self) { _ in
                             RoundedRectangle(cornerRadius: G.Radius.small).fill(G.kraft).aspectRatio(1, contentMode: .fit)
@@ -67,7 +72,7 @@ struct YourPostsSection: View {
                 Button(action: onRetry) {
                     HStack {
                         Image(systemName: "arrow.clockwise")
-                        Text("Couldn't load your photos and reviews. Tap to try again.")
+                        Text(ownerName == nil ? "Couldn't load your photos and reviews. Tap to try again." : "Couldn't load their photos and reviews. Tap to try again.")
                             .multilineTextAlignment(.leading)
                     }
                     .font(G.sans(13))
@@ -79,13 +84,13 @@ struct YourPostsSection: View {
                 }
             }
         }
-        .fullScreenCover(item: $viewer) { MyPhotoViewer(photos: $0.photos, startIndex: $0.start) }
+        .fullScreenCover(item: $viewer) { MyPhotoViewer(photos: $0.photos, startIndex: $0.start, ownerName: ownerName) }
         .sheet(item: $openReview) { review in
-            MyReviewDetail(review: review, shopName: posts?.shopNames[review.shopID])
+            MyReviewDetail(review: review, shopName: posts?.shopNames[review.shopID], ownerName: ownerName)
         }
-        .sheet(isPresented: $showAllPhotos) { MyPhotosView(photos: posts?.photos ?? []) }
+        .sheet(isPresented: $showAllPhotos) { MyPhotosView(photos: posts?.photos ?? [], ownerName: ownerName) }
         .sheet(isPresented: $showAllReviews) {
-            MyReviewsView(reviews: posts?.reviews ?? [], shopNames: posts?.shopNames ?? [:])
+            MyReviewsView(reviews: posts?.reviews ?? [], shopNames: posts?.shopNames ?? [:], ownerName: ownerName)
         }
     }
 
@@ -160,6 +165,7 @@ struct MyReviewRow: View {
 /// Every photo you've posted, newest first.
 struct MyPhotosView: View {
     let photos: [MyPhoto]
+    var ownerName: String? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var viewer: PhotoViewerItem?
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 3)
@@ -176,11 +182,11 @@ struct MyPhotosView: View {
                 .padding(12)
             }
             .background(G.parchment)
-            .navigationTitle("Your photos")
+            .navigationTitle(ownerName.map { "\($0)'s photos" } ?? "Your photos")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
-        .fullScreenCover(item: $viewer) { MyPhotoViewer(photos: $0.photos, startIndex: $0.start) }
+        .fullScreenCover(item: $viewer) { MyPhotoViewer(photos: $0.photos, startIndex: $0.start, ownerName: ownerName) }
     }
 }
 
@@ -188,6 +194,7 @@ struct MyPhotosView: View {
 struct MyReviewsView: View {
     let reviews: [Review]
     let shopNames: [String: String]
+    var ownerName: String? = nil
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -196,7 +203,7 @@ struct MyReviewsView: View {
                 VStack(spacing: 8) {
                     ForEach(reviews) { review in
                         NavigationLink {
-                            MyReviewDetailContent(review: review, shopName: shopNames[review.shopID])
+                            MyReviewDetailContent(review: review, shopName: shopNames[review.shopID], ownerName: ownerName)
                         } label: {
                             MyReviewRow(review: review, shopName: shopNames[review.shopID])
                         }
@@ -206,7 +213,7 @@ struct MyReviewsView: View {
                 .padding(16)
             }
             .background(G.parchment)
-            .navigationTitle("Your reviews")
+            .navigationTitle(ownerName.map { "\($0)'s reviews" } ?? "Your reviews")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
@@ -216,10 +223,11 @@ struct MyReviewsView: View {
 struct MyReviewDetail: View {
     let review: Review
     let shopName: String?
+    var ownerName: String? = nil
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
-            MyReviewDetailContent(review: review, shopName: shopName)
+            MyReviewDetailContent(review: review, shopName: shopName, ownerName: ownerName)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
     }
@@ -228,6 +236,7 @@ struct MyReviewDetail: View {
 struct MyReviewDetailContent: View {
     let review: Review
     let shopName: String?
+    var ownerName: String? = nil
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
@@ -238,12 +247,12 @@ struct MyReviewDetailContent: View {
                     .font(G.sans(12))
                     .foregroundStyle(G.lightRoast)
                 // Same card other people see on the shop page; tap a photo to enlarge it.
-                ReviewCard(review: review, isMine: true)
+                ReviewCard(review: review, isMine: ownerName == nil)
             }
             .padding(16)
         }
         .background(G.parchment)
-        .navigationTitle("Your review")
+        .navigationTitle(ownerName.map { "\($0)'s review" } ?? "Your review")
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -251,11 +260,13 @@ struct MyReviewDetailContent: View {
 /// Swipe through your photos with where and when each was posted.
 struct MyPhotoViewer: View {
     let photos: [MyPhoto]
+    var ownerName: String? = nil
     @State private var index: Int
     @Environment(\.dismiss) private var dismiss
 
-    init(photos: [MyPhoto], startIndex: Int) {
+    init(photos: [MyPhoto], startIndex: Int, ownerName: String? = nil) {
         self.photos = photos
+        self.ownerName = ownerName
         _index = State(initialValue: min(max(0, startIndex), max(0, photos.count - 1)))
     }
 
@@ -297,7 +308,7 @@ struct MyPhotoViewer: View {
                     let photo = photos[index]
                     VStack(alignment: .leading, spacing: 4) {
                         Text(photo.shopName).font(G.sans(16, weight: .semibold))
-                        Text("\(photo.fromReview ? "In your review" : "Check-in") · \(photo.date.formatted(date: .abbreviated, time: .shortened))")
+                        Text("\(photo.fromReview ? (ownerName.map { "In \($0)'s review" } ?? "In your review") : "Check-in") · \(photo.date.formatted(date: .abbreviated, time: .shortened))")
                             .font(G.sans(13)).opacity(0.8)
                         if let caption = photo.caption, !caption.isEmpty {
                             Text(caption).font(G.sans(14))

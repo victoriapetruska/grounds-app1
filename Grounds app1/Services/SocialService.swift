@@ -13,6 +13,14 @@ enum FriendRequestStatus: String {
     case pending, accepted, declined
 }
 
+/// Where you stand with someone, for the Add button in search.
+enum FriendStatus {
+    case none
+    case friends
+    case requested                         // you asked; waiting on them
+    case theyRequested(FriendRequestRecord) // they asked you
+}
+
 struct FriendRequestRecord: Identifiable {
     let id: String        // CKRecord.recordID.recordName
     let fromUserID: String
@@ -166,8 +174,19 @@ class SocialService: ObservableObject {
     }
 
     func searchUsers(query: String, excludingUserID: String) async {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        var trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if trimmed.hasPrefix("@") { trimmed.removeFirst() }
         guard trimmed.count >= 2 else { searchResults = []; return }
+
+        // An exact @username always finds its person, however many people use Grounds:
+        // each username is its own record (see claimUsername), so it's a direct fetch.
+        var exact: GroundsUserProfile?
+        if let claim = try? await publicDB.record(for: CKRecord.ID(recordName: "username_\(trimmed)")),
+           let userID = claim["userID"] as? String, userID != excludingUserID,
+           let profile = await fetchProfile(userID: userID), profile.username == trimmed {
+            exact = profile
+        }
+        guard !Task.isCancelled else { return }
 
         // BEGINSWITH requires a "Searchable" CloudKit schema index that isn't auto-created,
         // so fetch broadly and filter by prefix locally instead — no CloudKit Dashboard
@@ -179,7 +198,8 @@ class SocialService: ObservableObject {
         let ckQuery = CKQuery(recordType: Self.profileRecordType, predicate: NSPredicate(format: "userID != %@", ""))
         do {
             let (results, _) = try await publicDB.records(matching: ckQuery, resultsLimit: 200)
-            searchResults = results.compactMap { _, result -> GroundsUserProfile? in
+            guard !Task.isCancelled else { return }   // a newer search replaced this one
+            let prefixMatches = results.compactMap { _, result -> GroundsUserProfile? in
                 guard let record = try? result.get(),
                       let userID = record["userID"] as? String,
                       userID != excludingUserID,
@@ -193,10 +213,11 @@ class SocialService: ObservableObject {
                     bio:      record["bio"] as? String ?? ""
                 )
             }
-            .prefix(20)
-            .map { $0 }
+            searchResults = Array(([exact].compactMap { $0 } + prefixMatches.filter { $0.id != exact?.id }).prefix(20))
             errorMessage = nil
         } catch {
+            guard !Task.isCancelled else { return }
+            if let exact { searchResults = [exact]; return }
             if isMissingSchema(error) { searchResults = [] } else { errorMessage = FriendlyError.message(error, couldnt: "search usernames") }
         }
     }
@@ -228,6 +249,17 @@ class SocialService: ObservableObject {
         else { return false }
         pendingInviteUserID = id
         return true
+    }
+
+    /// Someone's current public profile (name, username, bio), or nil if it can't be read.
+    func fetchProfile(userID: String) async -> GroundsUserProfile? {
+        guard let record = try? await publicDB.record(for: CKRecord.ID(recordName: "profile_\(userID)")) else { return nil }
+        return GroundsUserProfile(
+            id:       userID,
+            username: record["username"] as? String ?? "",
+            name:     record["name"] as? String ?? "A Grounds user",
+            bio:      record["bio"] as? String ?? ""
+        )
     }
 
     /// Looks up the inviter's profile. Ignores invites to yourself or existing friends.
@@ -283,7 +315,24 @@ class SocialService: ObservableObject {
 
     // MARK: - Friend requests
 
-    func sendFriendRequest(from: GroundsUserProfile, to: GroundsUserProfile) async {
+    func friendStatus(with userID: String) -> FriendStatus {
+        if friends.contains(where: { $0.id == userID }) { return .friends }
+        if let theirs = incomingRequests.first(where: { $0.fromUserID == userID }) { return .theyRequested(theirs) }
+        if outgoingRequests.contains(where: { $0.toUserID == userID }) { return .requested }
+        return .none
+    }
+
+    /// Sends a request unless you're already friends or one is already waiting.
+    /// Returns whether you now have a request out (or a friendship) with them.
+    @discardableResult
+    func sendFriendRequest(from: GroundsUserProfile, to: GroundsUserProfile) async -> Bool {
+        switch friendStatus(with: to.id) {
+        case .friends, .requested: return true
+        case .theyRequested(let theirs):
+            // They already asked you, so adding them back just accepts it.
+            return await respondToFriendRequest(theirs, accept: true)
+        case .none: break
+        }
         let record = CKRecord(recordType: Self.friendRequestRecordType)
         record["fromUserID"]   = from.id
         record["fromUserName"] = from.name
@@ -294,22 +343,56 @@ class SocialService: ObservableObject {
         record["status"]       = FriendRequestStatus.pending.rawValue
         record["timestamp"]    = Date()
         do {
-            _ = try await publicDB.save(record)
+            let saved = try await publicDB.save(record)
+            outgoingRequests.append(FriendRequestRecord(
+                id: saved.recordID.recordName,
+                fromUserID: from.id, fromUserName: from.name, fromUsername: from.username,
+                toUserID: to.id, toUserName: to.name, toUsername: to.username,
+                status: .pending, timestamp: Date()))
             errorMessage = nil
+            return true
         } catch {
             errorMessage = FriendlyError.message(error, couldnt: "send the friend request")
+            return false
         }
     }
 
-    func respondToFriendRequest(_ request: FriendRequestRecord, accept: Bool) async {
-        let recordID = CKRecord.ID(recordName: request.id)
+    /// Record names of replies: CloudKit's public database only lets a record's
+    /// creator change it, so whoever answers a request or a challenge saves their own
+    /// reply next to the original instead of editing the sender's record.
+    nonisolated static let replyPrefix = "resp_"
+
+    @discardableResult
+    func respondToFriendRequest(_ request: FriendRequestRecord, accept: Bool) async -> Bool {
+        let record = CKRecord(recordType: Self.friendRequestRecordType,
+                              recordID: CKRecord.ID(recordName: Self.replyPrefix + request.id))
+        record["fromUserID"]   = request.fromUserID
+        record["fromUserName"] = request.fromUserName
+        record["fromUsername"] = request.fromUsername
+        record["toUserID"]     = request.toUserID
+        record["toUserName"]   = request.toUserName
+        record["toUsername"]   = request.toUsername
+        record["status"]       = (accept ? FriendRequestStatus.accepted : .declined).rawValue
+        record["timestamp"]    = Date()
         do {
-            let record = try await publicDB.record(for: recordID)
-            record["status"] = (accept ? FriendRequestStatus.accepted : .declined).rawValue
-            _ = try await publicDB.save(record)
+            do {
+                _ = try await publicDB.save(record)
+            } catch let error as CKError where error.code == .serverRecordChanged {
+                // Already answered (another device, or a retry): update our own reply.
+                let existing = try await publicDB.record(for: record.recordID)
+                existing["status"] = record["status"]
+                existing["timestamp"] = Date()
+                _ = try await publicDB.save(existing)
+            }
             incomingRequests.removeAll { $0.id == request.id }
+            if accept, !friends.contains(where: { $0.id == request.fromUserID }) {
+                friends.append(GroundsUserProfile(id: request.fromUserID, username: request.fromUsername,
+                                                  name: request.fromUserName, bio: ""))
+            }
+            return true
         } catch {
             errorMessage = FriendlyError.message(error, couldnt: "answer the friend request")
+            return false
         }
     }
 
@@ -322,14 +405,22 @@ class SocialService: ObservableObject {
         let query = CKQuery(recordType: Self.friendRequestRecordType,
                              predicate: NSPredicate(format: "timestamp > %@", NSDate(timeIntervalSince1970: 0)))
         do {
-            let (results, _) = try await publicDB.records(matching: query, resultsLimit: 500)
+            let records = try await allPages(query)
             var friendsList: [GroundsUserProfile] = []
             var incoming: [FriendRequestRecord] = []
             var outgoing: [FriendRequestRecord] = []
             var joinedViaMyInvite = 0
 
-            for (_, result) in results {
-                guard let record = try? result.get(),
+            // Replies to requests, keyed by the request they answer.
+            var replies: [String: FriendRequestStatus] = [:]
+            for record in records where record.recordID.recordName.hasPrefix(Self.replyPrefix) {
+                if let raw = record["status"] as? String, let status = FriendRequestStatus(rawValue: raw) {
+                    replies[String(record.recordID.recordName.dropFirst(Self.replyPrefix.count))] = status
+                }
+            }
+
+            for record in records {
+                guard !record.recordID.recordName.hasPrefix(Self.replyPrefix),
                       let fromID = record["fromUserID"] as? String,
                       let fromName = record["fromUserName"] as? String,
                       let fromUsername = record["fromUsername"] as? String,
@@ -337,10 +428,12 @@ class SocialService: ObservableObject {
                       let toName = record["toUserName"] as? String,
                       let toUsername = record["toUsername"] as? String,
                       let statusRaw = record["status"] as? String,
-                      let status = FriendRequestStatus(rawValue: statusRaw),
+                      let storedStatus = FriendRequestStatus(rawValue: statusRaw),
                       let timestamp = record["timestamp"] as? Date,
                       fromID == myID || toID == myID
                 else { continue }
+                // A pending request takes the answer from its reply, if there is one.
+                let status = storedStatus == .pending ? (replies[record.recordID.recordName] ?? .pending) : storedStatus
 
                 let req = FriendRequestRecord(
                     id: record.recordID.recordName,
@@ -353,6 +446,9 @@ class SocialService: ObservableObject {
                 case .accepted:
                     if fromID == myID, (record["viaInvite"] as? Int64) == 1 { joinedViaMyInvite += 1 }
                     let iSent = fromID == myID
+                    let friendID = iSent ? toID : fromID
+                    // Two people can each have sent a request; list them once.
+                    guard !friendsList.contains(where: { $0.id == friendID }) else { continue }
                     friendsList.append(GroundsUserProfile(
                         id:       iSent ? toID : fromID,
                         username: iSent ? toUsername : fromUsername,
@@ -363,9 +459,15 @@ class SocialService: ObservableObject {
                     if toID == myID { incoming.append(req) }
                     else if fromID == myID { outgoing.append(req) }
                 case .declined:
-                    break
+                    // Keep showing "Requested" to the sender, so a decline is never
+                    // announced and can't be answered with the same request again.
+                    if fromID == myID { outgoing.append(req) }
                 }
             }
+            // Someone who's already a friend never also shows as a request.
+            let friendIDs = Set(friendsList.map(\.id))
+            incoming.removeAll { friendIDs.contains($0.fromUserID) }
+            outgoing.removeAll { friendIDs.contains($0.toUserID) }
             friends = friendsList
             invitesJoinedCount = joinedViaMyInvite
             incomingRequests = incoming
@@ -406,12 +508,30 @@ class SocialService: ObservableObject {
     }
 
     func respondToChallenge(_ challenge: Challenge, accept: Bool) async {
-        let recordID = CKRecord.ID(recordName: challenge.id)
+        // A reply record of our own (see replyPrefix). Accepting starts the clock now
+        // and runs it for the full length, however long the challenge waited.
+        let now = Date()
+        let record = CKRecord(recordType: Self.challengeRecordType,
+                              recordID: CKRecord.ID(recordName: Self.replyPrefix + challenge.id))
+        record["type"]           = challenge.type.rawValue
+        record["duration"]       = challenge.duration.rawValue
+        record["startDate"]      = accept ? now : challenge.startDate
+        record["endDate"]        = accept
+            ? Calendar.current.date(byAdding: .day, value: challenge.duration.rawValue, to: now) ?? challenge.endDate
+            : challenge.endDate
+        record["status"]         = (accept ? ChallengeStatus.active : .declined).rawValue
+        record["challengerID"]   = challenge.challengerID
+        record["challengerName"] = challenge.challengerName
+        record["opponentID"]     = challenge.opponentID
+        record["opponentName"]   = challenge.opponentName
         do {
-            let record = try await publicDB.record(for: recordID)
-            record["status"] = (accept ? ChallengeStatus.active : .declined).rawValue
-            if accept { record["startDate"] = Date() }
-            _ = try await publicDB.save(record)
+            do {
+                _ = try await publicDB.save(record)
+            } catch let error as CKError where error.code == .serverRecordChanged {
+                let existing = try await publicDB.record(for: record.recordID)
+                for key in ["startDate", "endDate", "status"] { existing[key] = record[key] }
+                _ = try await publicDB.save(existing)
+            }
         } catch {
             errorMessage = FriendlyError.message(error, couldnt: "answer the challenge")
         }
@@ -424,6 +544,20 @@ class SocialService: ObservableObject {
         _ = try? await publicDB.save(record)
     }
 
+    /// Every record a query matches, following CloudKit's page cursor, so friends and
+    /// battles never drop off once the app has more records than one page holds.
+    private func allPages(_ query: CKQuery) async throws -> [CKRecord] {
+        var (results, cursor) = try await publicDB.records(
+            matching: query, resultsLimit: CKQueryOperation.maximumResults)
+        var records = results.compactMap { try? $0.1.get() }
+        while let next = cursor {
+            (results, cursor) = try await publicDB.records(
+                continuingMatchFrom: next, resultsLimit: CKQueryOperation.maximumResults)
+            records += results.compactMap { try? $0.1.get() }
+        }
+        return records
+    }
+
     func fetchChallenges(myID: String) async {
         // Same OR-predicate issue as fetchFriendsAndRequests — fetch broadly, filter locally,
         // using a real-field predicate (startDate) instead of NSPredicate(value: true) so it
@@ -432,14 +566,27 @@ class SocialService: ObservableObject {
                              predicate: NSPredicate(format: "startDate > %@", NSDate(timeIntervalSince1970: 0)))
         query.sortDescriptors = [NSSortDescriptor(key: "startDate", ascending: false)]
         do {
-            let (results, _) = try await publicDB.records(matching: query, resultsLimit: 200)
-            challenges = results.compactMap { _, result in
-                guard let record = try? result.get(),
-                      let typeRaw = record["type"] as? String, let type = ChallengeType.stored(typeRaw),
+            let records = try await allPages(query)
+            // The opponent's reply (accept or decline), keyed by the challenge it answers.
+            var replies: [String: CKRecord] = [:]
+            for record in records where record.recordID.recordName.hasPrefix(Self.replyPrefix) {
+                replies[String(record.recordID.recordName.dropFirst(Self.replyPrefix.count))] = record
+            }
+            challenges = records.compactMap { record in
+                guard !record.recordID.recordName.hasPrefix(Self.replyPrefix) else { return nil }
+                // The reply sets the dates (accepting restarts the clock) and answers a
+                // pending challenge; once the challenger marks it completed, that wins.
+                // Who's in it always comes from the original.
+                let reply = replies[record.recordID.recordName]
+                let answered = reply ?? record
+                let storedStatus = (record["status"] as? String).flatMap(ChallengeStatus.init(rawValue:))
+                let replyStatus = (reply?["status"] as? String).flatMap(ChallengeStatus.init(rawValue:))
+                guard let typeRaw = record["type"] as? String, let type = ChallengeType.stored(typeRaw),
                       let durationRaw = record["duration"] as? Int, let duration = ChallengeDuration(rawValue: durationRaw),
-                      let startDate = record["startDate"] as? Date,
-                      let endDate = record["endDate"] as? Date,
-                      let statusRaw = record["status"] as? String, let status = ChallengeStatus(rawValue: statusRaw),
+                      let startDate = answered["startDate"] as? Date,
+                      let endDate = answered["endDate"] as? Date,
+                      let stored = storedStatus,
+                      case let status = (stored == .pending ? (replyStatus ?? .pending) : stored),
                       let challengerID = record["challengerID"] as? String,
                       let challengerName = record["challengerName"] as? String,
                       let opponentID = record["opponentID"] as? String,

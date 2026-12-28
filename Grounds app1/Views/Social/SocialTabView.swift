@@ -5,6 +5,7 @@ struct SocialTabView: View {
     @EnvironmentObject var social: SocialService
     @State private var tab = 0
     @State private var showAddFriend = false
+    @State private var debugFriend: GroundsUserProfile?
     @Environment(\.tourFocus) private var tourFocus
 
     var body: some View {
@@ -58,6 +59,15 @@ struct SocialTabView: View {
             }
         }
         .sheet(isPresented: $showAddFriend) { AddFriendView() }
+        .sheet(item: $debugFriend) { FriendProfileView(profile: $0) }
+        #if DEBUG
+        // Testing: -debugFriendProfile YES opens a sample friend's profile.
+        .task {
+            if UserDefaults.standard.bool(forKey: "debugFriendProfile") {
+                debugFriend = FriendProfileView.debugProfile
+            }
+        }
+        #endif
         .task { await social.fetchFriendsAndRequests(myID: auth.currentUser.id) }
         .task(id: tourFocus) {
             if tourFocus == "social.segments" {
@@ -109,6 +119,7 @@ struct SocialSegmentedControl: View {
 struct FriendsSection: View {
     @EnvironmentObject var social: SocialService
     @EnvironmentObject var community: CommunityService
+    @State private var openFriend: GroundsUserProfile?
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -144,7 +155,11 @@ struct FriendsSection: View {
                     .padding(.top, 8)
                 } else {
                     ForEach(social.friends) { friend in
-                        FriendRow(profile: friend, entry: community.leaderboard.first(where: { $0.id == friend.id }))
+                        Button { openFriend = friend } label: {
+                            FriendRow(profile: friend, entry: community.leaderboard.first(where: { $0.id == friend.id }))
+                        }
+                        .buttonStyle(.pressable)
+                        .accessibilityHint("Opens \(friend.name)'s profile")
                     }
                 }
             }
@@ -152,6 +167,7 @@ struct FriendsSection: View {
             .padding(.bottom, 100)
         }
         .task { await community.fetchLeaderboard() }
+        .sheet(item: $openFriend) { FriendProfileView(profile: $0) }
     }
 }
 
@@ -237,10 +253,14 @@ struct FriendRow: View {
                 .foregroundStyle(G.lightRoast)
             }
             Spacer()
+            Image(systemName: "chevron.right")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(G.lightRoast)
         }
         .padding(12)
         .background(G.kraft)
         .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
+        .contentShape(Rectangle())
     }
 }
 
@@ -289,7 +309,8 @@ struct AddFriendView: View {
     @EnvironmentObject var auth: AuthService
     @EnvironmentObject var social: SocialService
     @State private var search = ""
-    @State private var sentTo: Set<String> = []
+    @State private var sending: Set<String> = []
+    @State private var searchedFor = ""   // the query the current results answer
 
     var body: some View {
         ZStack {
@@ -313,15 +334,24 @@ struct AddFriendView: View {
                     .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
                     .textInputAutocapitalization(.never)
                     .padding(.horizontal, 20)
-                    .onChange(of: search) { _, query in
-                        Task { await social.searchUsers(query: query, excludingUserID: auth.currentUser.id) }
+                    .autocorrectionDisabled()
+                    // Waits for a pause in typing; a new keystroke cancels the old search.
+                    .task(id: search) {
+                        try? await Task.sleep(for: .milliseconds(300))
+                        guard !Task.isCancelled else { return }
+                        let query = search
+                        await social.searchUsers(query: query, excludingUserID: auth.currentUser.id)
+                        if !Task.isCancelled { searchedFor = query }
                     }
 
                 if let error = social.errorMessage {
                     Text(error).font(G.sans(11)).foregroundStyle(.red).padding(.horizontal, 20)
                 }
 
-                if search.count >= 2 && social.searchResults.isEmpty {
+                // Only after the search for what's typed has come back, not while it's running.
+                if searchedFor == search && social.errorMessage == nil,
+                   search.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).count >= 2,
+                   social.searchResults.isEmpty {
                     Text("No one with that username yet.").font(G.sans(13)).foregroundStyle(G.lightRoast)
                 }
 
@@ -342,24 +372,7 @@ struct AddFriendView: View {
                                     Text("@\(result.username)").font(G.mono(11)).foregroundStyle(G.lightRoast)
                                 }
                                 Spacer()
-                                if sentTo.contains(result.id) {
-                                    Text("Sent").font(G.sans(12, weight: .medium)).foregroundStyle(G.sage)
-                                } else {
-                                    Button {
-                                        sentTo.insert(result.id)
-                                        let me = GroundsUserProfile(
-                                            id: auth.currentUser.id, username: auth.currentUser.username,
-                                            name: auth.currentUser.name, bio: auth.currentUser.bio
-                                        )
-                                        Task { await social.sendFriendRequest(from: me, to: result) }
-                                    } label: {
-                                        Text("Add").font(G.sans(12, weight: .bold))
-                                            .foregroundStyle(G.parchment)
-                                            .padding(.horizontal, 12).padding(.vertical, 6)
-                                            .background(G.stampRed)
-                                            .clipShape(Capsule())
-                                    }
-                                }
+                                friendButton(for: result)
                             }
                             .padding(12)
                             .background(G.kraft)
@@ -384,5 +397,48 @@ struct AddFriendView: View {
             }
         }
         .presentationDetents([.large])
+        // Fresh friends and requests, so search shows where you stand with each person.
+        .task { await social.fetchFriendsAndRequests(myID: auth.currentUser.id) }
+    }
+
+    @ViewBuilder
+    private func friendButton(for person: GroundsUserProfile) -> some View {
+        if sending.contains(person.id) {
+            ProgressView().controlSize(.small).tint(G.stampRed)
+        } else {
+            switch social.friendStatus(with: person.id) {
+            case .friends:
+                Label("Friends", systemImage: "checkmark")
+                    .font(G.sans(12, weight: .medium)).foregroundStyle(G.sage)
+            case .requested:
+                Text("Requested")
+                    .font(G.sans(12, weight: .medium)).foregroundStyle(G.lightRoast)
+            case .theyRequested:
+                pillButton("Accept", person: person)
+                    .accessibilityHint("\(person.name) already sent you a request")
+            case .none:
+                pillButton("Add", person: person)
+            }
+        }
+    }
+
+    private func pillButton(_ title: String, person: GroundsUserProfile) -> some View {
+        Button {
+            sending.insert(person.id)
+            let me = GroundsUserProfile(
+                id: auth.currentUser.id, username: auth.currentUser.username,
+                name: auth.currentUser.name, bio: auth.currentUser.bio
+            )
+            Task {
+                await social.sendFriendRequest(from: me, to: person)
+                sending.remove(person.id)
+            }
+        } label: {
+            Text(title).font(G.sans(12, weight: .bold))
+                .foregroundStyle(G.parchment)
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(G.stampRed)
+                .clipShape(Capsule())
+        }
     }
 }
