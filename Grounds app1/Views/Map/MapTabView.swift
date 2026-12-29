@@ -111,15 +111,6 @@ struct MapTabView: View {
             .task(id: vm.shops.map(\.id)) {
                 await promos.refresh(placeIDs: vm.shops.map(\.id))
             }
-            #if DEBUG
-            // Testing: -debugOpenShop <place ID> opens that shop once it's on the map.
-            .onChange(of: vm.shops.count) { _, _ in
-                guard let id = UserDefaults.standard.string(forKey: "debugOpenShop"),
-                      vm.selectedShop == nil, let shop = vm.shops.first(where: { $0.id == id }) else { return }
-                UserDefaults.standard.removeObject(forKey: "debugOpenShop")
-                openShop(shop)
-            }
-            #endif
             // Tapped a notification about a shop: open its page.
             .task(id: notifications.shopToOpen?.id) {
                 guard let shop = notifications.shopToOpen else { return }

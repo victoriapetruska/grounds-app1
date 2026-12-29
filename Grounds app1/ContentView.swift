@@ -25,15 +25,7 @@ struct ContentView: View {
     @EnvironmentObject var community: CommunityService
     @Environment(\.scenePhase) private var scenePhase
     @State private var showNotificationPrompt = false
-    // Debug builds can open on a given tab for screenshots:
-    // `simctl launch … -debugStartTab 2`. Compiled out of release builds.
-    @State private var selectedTab: Int = {
-        #if DEBUG
-        return UserDefaults.standard.integer(forKey: "debugStartTab")
-        #else
-        return 0
-        #endif
-    }()
+    @State private var selectedTab = 0
     @State private var tabBarHeight: CGFloat = TabBarHeightKey.defaultValue
     @State private var showInviteGoal = false
     /// Shown once, at first login (and again from Profile › Take the tour again).
@@ -100,15 +92,10 @@ struct ContentView: View {
             await ProfilePhotos.shared.syncPending(userID: auth.currentUser.id)
         }
         .task {
+            notifications.attach(social: social)
             await social.fetchFriendsAndRequests(myID: auth.currentUser.id)
+            Task { await social.fetchChallenges(myID: auth.currentUser.id) }   // for battle reminders
             try? await Task.sleep(for: .seconds(0.6))
-            #if DEBUG
-            // Screenshots: `simctl launch … -debugTourStep 3` opens the tour at that step.
-            if let n = UserDefaults.standard.string(forKey: "debugTourStep").flatMap(Int.init),
-               let step = TourStep(rawValue: n) {
-                go(to: step); return
-            }
-            #endif
             // New here: the tour comes first; the invite prompt waits until it's done.
             if !tourSeen, social.pendingInviteUserID == nil, social.pendingInvite == nil {
                 go(to: .welcome)
@@ -124,6 +111,20 @@ struct ContentView: View {
         // A tapped notification about a shop opens it on the map.
         .onChange(of: notifications.shopToOpen?.id) { _, id in
             if id != nil, tourStep == nil { selectedTab = 0 }
+        }
+        // A tapped friends or battles alert opens Social; Social picks the section.
+        .onChange(of: notifications.socialSectionToOpen) { _, section in
+            if section != nil, tourStep == nil { selectedTab = 1 }
+        }
+        .onChange(of: notifications.socialChanges) { _, _ in
+            Task {
+                await social.fetchFriendsAndRequests(myID: auth.currentUser.id)
+                await social.fetchChallenges(myID: auth.currentUser.id)
+            }
+        }
+        // Battle reminders follow the battles: new, accepted or finished.
+        .onChange(of: social.challenges.map { "\($0.id)\($0.status.rawValue)" }) { _, _ in
+            notifications.refresh()
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {

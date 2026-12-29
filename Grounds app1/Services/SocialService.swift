@@ -364,16 +364,20 @@ class SocialService: ObservableObject {
 
     @discardableResult
     func respondToFriendRequest(_ request: FriendRequestRecord, accept: Bool) async -> Bool {
+        // The reply goes from you (who's answering) back to the person who asked, so
+        // their "request accepted" push alert matches it (see FriendAlerts). Only its
+        // status is read back; who's who always comes from the original request.
         let record = CKRecord(recordType: Self.friendRequestRecordType,
                               recordID: CKRecord.ID(recordName: Self.replyPrefix + request.id))
-        record["fromUserID"]   = request.fromUserID
-        record["fromUserName"] = request.fromUserName
-        record["fromUsername"] = request.fromUsername
-        record["toUserID"]     = request.toUserID
-        record["toUserName"]   = request.toUserName
-        record["toUsername"]   = request.toUsername
+        record["fromUserID"]   = request.toUserID
+        record["fromUserName"] = request.toUserName
+        record["fromUsername"] = request.toUsername
+        record["toUserID"]     = request.fromUserID
+        record["toUserName"]   = request.fromUserName
+        record["toUsername"]   = request.fromUsername
         record["status"]       = (accept ? FriendRequestStatus.accepted : .declined).rawValue
         record["timestamp"]    = Date()
+        record["viaInvite"]    = Int64(0)
         do {
             do {
                 _ = try await publicDB.save(record)

@@ -58,7 +58,7 @@ struct NotificationSettingsView: View {
                     .disabled(notifications.status == .denied)
                     .opacity(notifications.status == .denied ? 0.5 : 1)
 
-                    Text("Grounds sends at most one reminder a day. Nearby alerts use your location only to notice when you arrive near a shop; your location never leaves your phone.")
+                    Text("Friends and battles alerts come when they happen. Other reminders come at most once a day. Nearby alerts use your location only to notice when you arrive near a shop; your location never leaves your phone.")
                         .font(G.sans(12))
                         .foregroundStyle(G.lightRoast)
                 }
@@ -80,6 +80,8 @@ struct NotificationPromptView: View {
     @Environment(\.dismiss) private var dismiss
 
     private let examples: [(icon: String, text: String)] = [
+        ("person.2.fill", "Sam sent you a friend request"),
+        ("trophy.fill", "Sam challenged you to a coffee battle"),
         ("location.fill", "A great shop you haven't tried is a few minutes away"),
         ("flame.fill", "Your streak ends tonight"),
         ("heart.fill", "Still thinking about that spot you saved?"),
@@ -95,7 +97,7 @@ struct NotificationPromptView: View {
                 Text("Want a nudge now and then?")
                     .font(G.serif(24, weight: .bold))
                     .foregroundStyle(G.darkRoast)
-                Text("At most one a day, and you can turn any of them off in Profile.")
+                Text("Reminders at most once a day, alerts when friends act, and you can turn any of them off in Profile.")
                     .font(G.sans(15))
                     .foregroundStyle(G.lightRoast)
             }

@@ -4,6 +4,7 @@ struct BattlesView: View {
     @EnvironmentObject var auth: AuthService
     @EnvironmentObject var social: SocialService
     @EnvironmentObject var community: CommunityService
+    @EnvironmentObject var notifications: NotificationManager
     @State private var challenges: [Challenge] = []
     @State private var showCreateBattle = false
 
@@ -110,6 +111,7 @@ struct BattlesView: View {
             }
         }
         .task { await loadChallenges() }
+        .onChange(of: notifications.socialChanges) { _, _ in Task { await loadChallenges() } }
         .task(id: challenges.map(\.id)) {
             await ProfilePhotos.shared.refresh(
                 userIDs: challenges.flatMap { [$0.challengerID, $0.opponentID] } + social.friends.map(\.id))

@@ -206,12 +206,6 @@ struct FriendProfileView: View {
     // MARK: Loading
 
     private func load() async {
-        #if DEBUG
-        if profile.id == Self.debugProfile.id {
-            (stats, posts, myShopIDs, isLoading) = Self.debugData()
-            return
-        }
-        #endif
         isLoading = true
         failed = false
         async let profileTask = social.fetchProfile(userID: initial.id)
@@ -231,28 +225,3 @@ struct FriendProfileView: View {
         isLoading = false
     }
 }
-
-#if DEBUG
-extension FriendProfileView {
-    static let debugProfile = GroundsUserProfile(
-        id: "debug_friend", username: "samsips", name: "Sam Rivera",
-        bio: "Cortado person. Will drive 20 minutes for good pastries.")
-
-    static func debugData() -> (CoffeeStats?, MyPosts?, Set<String>, Bool) {
-        let day: (Int) -> Date = { Calendar.current.date(byAdding: .day, value: -$0, to: Date())! }
-        let shops = [("a", "La Finca Coffee & Bakery"), ("b", "Heritage Coffee"), ("c", "Sol's Cup"),
-                     ("d", "Yiayia's Coffeehouse"), ("e", "Summer Moon Coffee")]
-        var visits: [CoffeeStats.Visit] = []
-        for i in 0..<14 {
-            let s = shops[i % shops.count]
-            visits.append(.init(shopID: s.0, shopName: s.1, date: day(i), hasPhoto: i % 3 == 0))
-        }
-        let review = Review(id: "r1", shopID: "a", userID: "debug_friend", userName: "Sam Rivera", userAvatar: nil,
-                            rating: 5, title: "Best cortado in Frisco", body: "Silky, balanced, and the pastries are unreal.",
-                            photoURLs: [], videoURL: nil, date: day(2), likes: 0, isVerifiedVisit: true,
-                            isFromGrounds: true, drink: "Cortado")
-        let posts = MyPosts(photos: [], reviews: [review], shopNames: Dictionary(uniqueKeysWithValues: shops))
-        return (CoffeeStats(visits: visits, drinks: ["Cortado"], reviewsWritten: 1), posts, ["a", "b"], false)
-    }
-}
-#endif

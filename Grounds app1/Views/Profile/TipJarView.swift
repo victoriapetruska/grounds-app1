@@ -25,28 +25,8 @@ struct TipJarView: View {
                         }
                         ForEach(Array(jar.tips.enumerated()), id: \.element.id) { i, tip in
                             Button { Task { await jar.buy(tip) } } label: {
-                                HStack(spacing: 14) {
-                                    Image(systemName: icons[min(i, icons.count - 1)])
-                                        .font(.system(size: 16))
-                                        .foregroundStyle(G.stampRed)
-                                        .frame(width: 36, height: 36)
-                                        .background(G.parchment, in: Circle())
-                                    Text(tip.displayName)
-                                        .font(G.sans(16, weight: .medium))
-                                        .foregroundStyle(G.darkRoast)
-                                    Spacer()
-                                    ZStack {
-                                        Text(tip.displayPrice).opacity(jar.purchasingID == tip.id ? 0 : 1)
-                                        if jar.purchasingID == tip.id { ProgressView().tint(G.parchment) }
-                                    }
-                                    .font(G.sans(15, weight: .semibold))
-                                    .foregroundStyle(G.parchment)
-                                    .padding(.horizontal, 14).padding(.vertical, 8)
-                                    .background(G.stampRed, in: Capsule())
-                                }
-                                .padding(12)
-                                .background(G.kraft)
-                                .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
+                                TipRow(icon: icons[min(i, icons.count - 1)], name: tip.displayName,
+                                       price: tip.displayPrice, isBuying: jar.purchasingID == tip.id)
                             }
                             .buttonStyle(.pressable)
                             .disabled(jar.purchasingID != nil)
@@ -90,5 +70,37 @@ struct TipJarView: View {
                 .padding(.top, 8)
         }
         .frame(maxWidth: .infinity)
+    }
+}
+
+private struct TipRow: View {
+    let icon: String
+    let name: String
+    let price: String
+    let isBuying: Bool
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: icon)
+                .font(.system(size: 16))
+                .foregroundStyle(G.stampRed)
+                .frame(width: 36, height: 36)
+                .background(G.parchment, in: Circle())
+            Text(name)
+                .font(G.sans(16, weight: .medium))
+                .foregroundStyle(G.darkRoast)
+            Spacer()
+            ZStack {
+                Text(price).opacity(isBuying ? 0 : 1)
+                if isBuying { ProgressView().tint(G.parchment) }
+            }
+            .font(G.sans(15, weight: .semibold))
+            .foregroundStyle(G.parchment)
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(G.stampRed, in: Capsule())
+        }
+        .padding(12)
+        .background(G.kraft)
+        .clipShape(RoundedRectangle(cornerRadius: G.Radius.card))
     }
 }

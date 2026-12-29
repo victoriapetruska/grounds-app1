@@ -389,16 +389,6 @@ struct ShopDetailView: View {
             async let offers: Void = promos.refresh(placeIDs: [shop.id])
             ownerProfile = await promos.profile(for: shop.id)
             await offers
-            #if DEBUG
-            if UserDefaults.standard.bool(forKey: "debugShowOffer") {
-                offerToShow = promos.liveOffers(for: shop.id).first
-            }
-            // Screenshots: -debugOpenPhoto YES opens the first shop photo.
-            if UserDefaults.standard.bool(forKey: "debugOpenPhoto") {
-                try? await Task.sleep(for: .seconds(2))
-                photoViewerStart = PhotoViewerStart(index: 0)
-            }
-            #endif
         }
         .fullScreenCover(item: $offerToShow) { offer in
             OfferRedeemView(offer: offer, shopName: shop.name)

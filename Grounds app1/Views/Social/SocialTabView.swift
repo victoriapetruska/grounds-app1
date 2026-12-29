@@ -3,9 +3,9 @@ import SwiftUI
 struct SocialTabView: View {
     @EnvironmentObject var auth: AuthService
     @EnvironmentObject var social: SocialService
+    @EnvironmentObject var notifications: NotificationManager
     @State private var tab = 0
     @State private var showAddFriend = false
-    @State private var debugFriend: GroundsUserProfile?
     @Environment(\.tourFocus) private var tourFocus
 
     var body: some View {
@@ -59,16 +59,13 @@ struct SocialTabView: View {
             }
         }
         .sheet(isPresented: $showAddFriend) { AddFriendView() }
-        .sheet(item: $debugFriend) { FriendProfileView(profile: $0) }
-        #if DEBUG
-        // Testing: -debugFriendProfile YES opens a sample friend's profile.
-        .task {
-            if UserDefaults.standard.bool(forKey: "debugFriendProfile") {
-                debugFriend = FriendProfileView.debugProfile
-            }
-        }
-        #endif
         .task { await social.fetchFriendsAndRequests(myID: auth.currentUser.id) }
+        // Opened from a friends (2) or battles (1) alert.
+        .onChange(of: notifications.socialSectionToOpen, initial: true) { _, section in
+            guard let section else { return }
+            tab = section
+            notifications.socialSectionToOpen = nil
+        }
         .task(id: tourFocus) {
             if tourFocus == "social.segments" {
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { tab = 1 }

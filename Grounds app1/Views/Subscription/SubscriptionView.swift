@@ -19,8 +19,32 @@ struct SubscriptionView: View {
             case .annual:  return SubscriptionManager.annualID
             }
         }
-        var badge: String? {
-            self == .annual ? "Save 42%" : nil
+        /// "Save 42%" on the annual plan, worked out from the real store prices so it
+        /// stays true if prices change (and hidden until they've loaded).
+        func badge(in store: SubscriptionManager) -> String? {
+            guard self == .annual,
+                  let annual = store.products.first(where: { $0.id == SubscriptionManager.annualID }),
+                  let monthly = store.products.first(where: { $0.id == SubscriptionManager.monthlyID }),
+                  monthly.price > 0 else { return nil }
+            let saving = 1 - (annual.price as NSDecimalNumber).doubleValue / ((monthly.price as NSDecimalNumber).doubleValue * 12)
+            let percent = Int((saving * 100).rounded())
+            return percent >= 5 ? "Save \(percent)%" : nil
+        }
+
+        /// "1 month" / "1 year", from the product itself.
+        func length(in store: SubscriptionManager) -> String {
+            guard let period = store.products.first(where: { $0.id == productID })?.subscription?.subscriptionPeriod else {
+                return self == .annual ? "1 year" : "1 month"
+            }
+            let unit: String
+            switch period.unit {
+            case .day:   unit = "day"
+            case .week:  unit = "week"
+            case .month: unit = "month"
+            case .year:  unit = "year"
+            @unknown default: unit = "period"
+            }
+            return "\(period.value) \(unit)\(period.value == 1 ? "" : "s")"
         }
 
         func price(in store: SubscriptionManager) -> String {
@@ -159,10 +183,12 @@ struct SubscriptionView: View {
                             }
                             .disabled(isPurchasing || store.products.isEmpty)
 
-                            Text("\(selectedPlan.price(in: store)) billed \(selectedPlan == .annual ? "annually" : "monthly"). Cancel anytime.")
+                            // Apple's required subscription terms (App Review guideline 3.1.2).
+                            Text("Grounds Pro \(selectedPlan.rawValue): \(selectedPlan.price(in: store)) for \(selectedPlan.length(in: store)). Payment is charged to your Apple Account when you confirm your purchase. Your subscription renews automatically at the same price for another \(selectedPlan.length(in: store)) unless you cancel at least 24 hours before the end of the current period. You can manage or cancel it anytime in your iPhone's Settings, under your name › Subscriptions.")
                                 .font(G.sans(11))
                                 .foregroundStyle(G.lightRoast)
                                 .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
 
                             if let error = store.errorMessage {
                                 Text(error)
@@ -184,7 +210,7 @@ struct SubscriptionView: View {
                                     .font(G.sans(12, weight: .medium))
                                     .foregroundStyle(G.darkRoast.opacity(0.75))
                                 Text("·").foregroundStyle(G.lightRoast)
-                                Button("Terms") {
+                                Button("Terms of Use") {
                                     if let url = URL(string: "https://joingrounds.app/terms.html") {
                                         openURL(url)
                                     }
@@ -224,7 +250,7 @@ struct PlanCard: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            if let badge = plan.badge {
+            if let badge = plan.badge(in: store) {
                 Text(badge)
                     .font(G.mono(10)).fontWeight(.bold)
                     .foregroundStyle(G.parchment)

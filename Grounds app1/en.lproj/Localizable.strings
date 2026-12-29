@@ -1,0 +1,6 @@
+/* Push alerts sent by CloudKit (see FriendAlerts.swift). %@ is the other person's name. */
+"PUSH_FRIEND_REQUEST" = "%@ sent you a friend request.";
+"PUSH_FRIEND_ACCEPTED" = "%@ accepted your friend request. Challenge them to a battle!";
+"PUSH_INVITE_JOINED" = "%@ joined Grounds with your invite. You're now friends.";
+"PUSH_BATTLE_CHALLENGE" = "%@ challenged you to a coffee battle. Tap to accept.";
+"PUSH_BATTLE_ACCEPTED" = "%@ accepted your battle. Game on!";

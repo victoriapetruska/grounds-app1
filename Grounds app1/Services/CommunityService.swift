@@ -599,18 +599,6 @@ class CommunityService: ObservableObject {
         }
     }
 
-    #if DEBUG
-    /// Screenshots: `-debugFakeLeague YES` fills the board with sample people.
-    func debugSeedLeaderboard(myID: String, myName: String) {
-        let people = [(myID, myName, 4, 3), ("debug_friend", "Sam Rivera", 6, 5), ("debug_other", "Jordan Lee", 2, 1)]
-        leaderboard = people.map { id, name, shops, streak in
-            CommunityLeaderboardEntry(id: id, userName: name, totalCheckIns: shops * 2, totalShopsVisited: shops,
-                                      weeklyCheckIns: shops, weeklyShopsVisited: shops, weeklyPhotos: 1,
-                                      totalPhotos: 2, currentStreak: streak, longestStreak: streak)
-        }
-    }
-    #endif
-
     /// Consecutive days ending today or yesterday (a streak stays "active" the day after a visit).
     nonisolated static func currentStreak(fromDays days: Set<Date>, calendar: Calendar, today: Date) -> Int {
         var streak = 0

@@ -141,11 +141,6 @@ struct BrewLeagueView: View {
         .onReceive(timer) { _ in updateCountdown() }
         .task {
             await community.fetchLeaderboard()
-            #if DEBUG
-            if UserDefaults.standard.bool(forKey: "debugFakeLeague") {
-                community.debugSeedLeaderboard(myID: auth.currentUser.id, myName: auth.currentUser.name)
-            }
-            #endif
             if community.recentCheckIns.isEmpty {
                 await community.fetchRecentCheckIns()
             }
